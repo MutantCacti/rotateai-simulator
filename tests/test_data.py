@@ -257,6 +257,117 @@ class TestInputContract:
         assert len(Data(str(path), inputs=INPUTS_7)) == 1
 
 
+# MARK: sample rate
+
+class TestSampleRate:
+    '''A file whose fs disagrees with the config is simulated at the wrong
+    rate, and every derived figure is out by the ratio. It must say so.'''
+
+    def _mat(self, tmp_path, fs=None) -> str:
+        data = _valid_dict(100)
+        if fs is not None:
+            data['fs'] = fs
+        path = tmp_path / 'rated.mat'
+        sio.savemat(path, data)
+        return str(path)
+
+    def test_mismatch_warns_with_ratio(self, tmp_path, capsys):
+        Data(self._mat(tmp_path, fs=10.0), inputs=INPUTS_4, sample_rate=5)
+        err = capsys.readouterr().err
+        assert 'rated.mat is 10 Hz but the config says 5 Hz' in err
+        assert 'out by 2x' in err
+
+    def test_match_is_quiet(self, tmp_path, capsys):
+        Data(self._mat(tmp_path, fs=5.0), inputs=INPUTS_4, sample_rate=5)
+        assert 'Warning' not in capsys.readouterr().err
+
+    def test_file_without_fs_is_quiet(self, tmp_path, capsys):
+        Data(self._mat(tmp_path), inputs=INPUTS_4, sample_rate=5)
+        assert 'Warning' not in capsys.readouterr().err
+
+    def test_no_configured_rate_is_quiet(self, tmp_path, capsys):
+        Data(self._mat(tmp_path, fs=10.0), inputs=INPUTS_4)
+        assert 'Warning' not in capsys.readouterr().err
+
+    def test_mismatch_still_loads(self, tmp_path):
+        '''A warning, not an error: the file is still simulated.'''
+        d = Data(self._mat(tmp_path, fs=10.0), inputs=INPUTS_4, sample_rate=5)
+        assert len(d) == 1
+
+    def test_checked_per_file_in_directory(self, tmp_path, capsys):
+        for name, fs in [('a.mat', 5.0), ('b.mat', 10.0)]:
+            data = _valid_dict(50)
+            data['fs'] = fs
+            sio.savemat(tmp_path / name, data)
+        Data(str(tmp_path), inputs=INPUTS_4, sample_rate=5)
+        err = capsys.readouterr().err
+        assert 'b.mat is 10 Hz' in err
+        assert 'a.mat' not in err
+
+
+# MARK: bad files in a directory
+
+class _Stdin:
+    '''Stand-in for sys.stdin with a chosen isatty().'''
+
+    def __init__(self, tty: bool) -> None:
+        self.tty = tty
+
+    def isatty(self) -> bool:
+        return self.tty
+
+
+def _no_input(*args):
+    raise AssertionError('input() called in a non-interactive run')
+
+
+@pytest.fixture
+def mixed_dir(tmp_path) -> str:
+    '''One valid .mat file and one with missing keys.'''
+    sio.savemat(tmp_path / 'a_good.mat', _valid_dict(50))
+    sio.savemat(tmp_path / 'b_bad.mat', {'A': np.random.rand(50, 3)})
+    return str(tmp_path)
+
+
+class TestNonInteractive:
+    '''Without a terminal, bad files are skipped instead of prompting, so a
+    directory run under CI or a pipe cannot hang on input().'''
+
+    def test_bad_file_skipped_without_prompt(self, mixed_dir, monkeypatch, capsys):
+        monkeypatch.setattr('sys.stdin', _Stdin(tty=False))
+        monkeypatch.setattr('builtins.input', _no_input)
+        d = Data(mixed_dir, inputs=INPUTS_4)
+        assert [b['_source'] for b in d] == ['a_good.mat']
+        assert 'skipping (non-interactive)' in capsys.readouterr().err
+
+    def test_unloadable_file_skipped_without_prompt(self, tmp_path, monkeypatch):
+        sio.savemat(tmp_path / 'a_good.mat', _valid_dict(50))
+        (tmp_path / 'b_corrupt.mat').write_bytes(b'not a mat file')
+        monkeypatch.setattr('sys.stdin', _Stdin(tty=False))
+        monkeypatch.setattr('builtins.input', _no_input)
+        d = Data(str(tmp_path), inputs=INPUTS_4)
+        assert [b['_source'] for b in d] == ['a_good.mat']
+
+    def test_all_bad_exits(self, tmp_path, monkeypatch, capsys):
+        sio.savemat(tmp_path / 'bad.mat', {'A': np.random.rand(50, 3)})
+        monkeypatch.setattr('sys.stdin', _Stdin(tty=False))
+        monkeypatch.setattr('builtins.input', _no_input)
+        with pytest.raises(SystemExit):
+            Data(str(tmp_path), inputs=INPUTS_4)
+        assert 'No usable .mat files' in capsys.readouterr().err
+
+    def test_interactive_continue(self, mixed_dir, monkeypatch):
+        monkeypatch.setattr('sys.stdin', _Stdin(tty=True))
+        monkeypatch.setattr('builtins.input', lambda *a: '')
+        assert len(Data(mixed_dir, inputs=INPUTS_4)) == 1
+
+    def test_interactive_abort(self, mixed_dir, monkeypatch):
+        monkeypatch.setattr('sys.stdin', _Stdin(tty=True))
+        monkeypatch.setattr('builtins.input', lambda *a: ' N o ')
+        with pytest.raises(SystemExit):
+            Data(mixed_dir, inputs=INPUTS_4)
+
+
 # MARK: iter
 
 class TestIter:
