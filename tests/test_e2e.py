@@ -12,7 +12,7 @@ from argparse import Namespace
 from unittest.mock import patch
 
 from simulator.__main__ import simulate
-from conftest import FIXTURES, TINY_MAT, mock_benchmarker
+from conftest import FIXTURES, TINY_MAT, INPUTS_7, mock_benchmarker
 
 
 TESTCONFIG = FIXTURES / 'testconfig.toml'
@@ -183,3 +183,29 @@ class TestMultiBatch:
                 report = json.load(f)
             assert 'error' in report
             assert 'derived' in report
+
+
+# MARK: 7-channel pipeline
+
+class TestSevenChannelPipeline:
+    '''simulate() with a 7-channel config and the 7-channel repeater.'''
+
+    def test_report_records_seven_inputs(self, repeater7, tmp_path):
+        _skip_if_missing()
+        config = tmp_path / 'seven.toml'
+        config.write_text(TESTCONFIG.read_text().replace(
+            'inputs = ["ax", "ay", "az", "p"]',
+            'inputs = ["ax", "ay", "az", "mx", "my", "mz", "p"]'))
+        out = tmp_path / 'out'
+        out.mkdir()
+        args = Namespace(config=str(config), binary=str(repeater7),
+                         data=str(TINY_MAT), output=str(out))
+        with patch('simulator.runner.Benchmarker', return_value=mock_benchmarker()):
+            with patch('simulator.__main__.tqdm', lambda it, **kw: it):
+                simulate(args)
+
+        reports = list(out.glob('simreport_repeater7_*.json'))
+        assert len(reports) == 1
+        report = json.loads(reports[0].read_text())
+        assert report['config']['inputs'] == INPUTS_7
+        assert report['benchmark']['output_ratio'] == 1.0

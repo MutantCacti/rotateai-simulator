@@ -9,7 +9,7 @@ import pytest
 import numpy as np
 import scipy.io as sio
 from simulator.data import Data
-from conftest import INPUTS_4
+from conftest import INPUTS_4, INPUTS_7
 
 
 # MARK: fixtures
@@ -234,6 +234,27 @@ class TestInitDirectory:
         (tmp_path / 'readme.txt').write_text('hello')
         with pytest.raises(SystemExit):
             Data(str(tmp_path), inputs=INPUTS_4)
+
+
+# MARK: input contract
+
+class TestInputContract:
+    '''Only the .mat variables the listed channels need are required.'''
+
+    def test_four_channels_accept_file_without_M(self, valid_mat):
+        assert len(Data(valid_mat, inputs=INPUTS_4)) == 1
+
+    def test_seven_channels_reject_file_without_M(self, valid_mat, capsys):
+        with pytest.raises(SystemExit):
+            Data(valid_mat, inputs=INPUTS_7)
+        assert 'Missing variable M' in capsys.readouterr().err
+
+    def test_seven_channels_accept_file_with_M(self, tmp_path):
+        data = _valid_dict(100)
+        data['M'] = np.random.rand(100, 3)
+        path = tmp_path / 'with_m.mat'
+        sio.savemat(path, data)
+        assert len(Data(str(path), inputs=INPUTS_7)) == 1
 
 
 # MARK: iter

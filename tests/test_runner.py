@@ -10,7 +10,7 @@ import numpy as np
 from unittest.mock import patch
 from pathlib import Path
 from simulator.runner import SimResult, Simulator
-from conftest import INPUTS_4, mock_benchmarker
+from conftest import INPUTS_4, INPUTS_7, mock_benchmarker
 
 
 # MARK: fixtures
@@ -170,6 +170,33 @@ class TestSimulatorRun:
         with patch('simulator.runner.Benchmarker', return_value=mock_benchmarker()):
             result = sim.run(data)
         assert result.output_indices == list(range(n))
+
+
+# MARK: Simulator.run with 7 channels
+
+class TestSimulatorRunSevenChannels:
+    '''The input contract follows config.inputs, not a hard-coded 4.'''
+
+    def test_sends_magnetometer(self, repeater7):
+        sim = _make_simulator(repeater7, inputs=INPUTS_7)
+        n = 5
+        data = _make_data(n)
+        data['M'] = np.random.rand(n, 3)
+        with patch('simulator.runner.Benchmarker', return_value=mock_benchmarker()):
+            result = sim.run(data)
+        np.testing.assert_array_equal(result.prh, data['M'].astype(np.float32))
+
+    def test_channel_order_follows_inputs(self, repeater7):
+        '''Permuting inputs permutes what the binary receives.'''
+        order = ['ax', 'ay', 'az', 'p', 'mz', 'mx', 'ay']
+        sim = _make_simulator(repeater7, inputs=order)
+        n = 3
+        data = _make_data(n)
+        data['M'] = np.random.rand(n, 3)
+        with patch('simulator.runner.Benchmarker', return_value=mock_benchmarker()):
+            result = sim.run(data)
+        expected = np.column_stack([data['p'], data['M'][:, 2], data['M'][:, 0]])
+        np.testing.assert_array_equal(result.prh, expected.astype(np.float32))
 
 
 # MARK: Simulator.run with skipper

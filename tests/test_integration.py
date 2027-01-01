@@ -13,7 +13,7 @@ from unittest.mock import patch
 from simulator.data import Data
 from simulator.runner import Simulator, SimResult
 from simulator.report import save_report, calculate_errors
-from conftest import TINY_MAT, INPUTS_4, mock_benchmarker
+from conftest import TINY_MAT, INPUTS_4, INPUTS_7, mock_benchmarker
 
 
 # MARK: data loading
@@ -111,6 +111,28 @@ class TestSimulateWithRepeater:
         for i in range(len(batch['p'])):
             expected = np.float32([batch['A'][i][0], batch['A'][i][1], batch['A'][i][2]])
             np.testing.assert_allclose(result.prh[i], expected, atol=1e-7)
+
+
+class TestSimulateSevenChannels:
+    '''Run the 7-channel repeater against the real tiny mat file, which has M.'''
+
+    def _run(self, repeater7):
+        if not TINY_MAT.is_file():
+            pytest.skip('tiny mat fixture not found')
+        batch = Data(str(TINY_MAT), inputs=INPUTS_7).batches[0]
+        sim = Simulator(str(repeater7), inputs=INPUTS_7)
+        with patch('simulator.runner.Benchmarker', return_value=mock_benchmarker()):
+            return batch, sim.run(batch)
+
+    def test_one_output_per_sample(self, repeater7):
+        batch, result = self._run(repeater7)
+        assert result.output_count == len(batch['p'])
+
+    def test_magnetometer_in_channel_order(self, repeater7):
+        '''repeater7 echoes floats 3..5, which must be mx my mz exactly.
+        A wrong column order or width would put A or p there instead.'''
+        batch, result = self._run(repeater7)
+        np.testing.assert_array_equal(result.prh, batch['M'].astype(np.float32))
 
 
 # MARK: error calculation
