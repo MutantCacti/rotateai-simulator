@@ -17,7 +17,16 @@ from pathlib import Path
 # and the web UI's in_cols already vary; this is the key that lets a config say
 # so. Names map to columns of the .mat variables in data.py.
 VALID_INPUTS = ('ax', 'ay', 'az', 'mx', 'my', 'mz', 'p')
-DEFAULT_INPUTS = ['ax', 'ay', 'az', 'p']
+
+# There is deliberately no default. Sending the wrong width does not error: a
+# binary expecting more floats blocks waiting for them, one expecting fewer
+# reads the next sample's floats as this one's. Either way nothing says why.
+MISSING_INPUTS = '''Missing variable inputs
+  inputs is the binary's input contract and must match the INPUT_CHANNELS it
+  was compiled with. It has no default, because a wrong width does not fail
+  cleanly: the simulator hangs or silently misreads every sample. Add one of
+    inputs = ["ax", "ay", "az", "p"]                    # 4 channels, A + p
+    inputs = ["ax", "ay", "az", "mx", "my", "mz", "p"]  # 7 channels, A + M + p'''
 
 
 class Config:
@@ -41,7 +50,7 @@ class Config:
             values = self.extract_values(data)
             (self.sample_rate, self.voltage, self.DMIPS_per_MHz, self.uA_per_MHz, self.max_frequency, self.sleep_current_uA) = values
             self.cmdline = self.get_nested_value(data, 'cmdline')
-            self.inputs = self.get_nested_value(data, 'inputs') or list(DEFAULT_INPUTS)
+            self.inputs = self.get_nested_value(data, 'inputs')
 
         else:
             errors_str = '\n'.join(errors)
@@ -69,14 +78,18 @@ class Config:
                     errors.append(f'{key} must be a number')
 
         inputs = self.get_nested_value(config, 'inputs')
-        if inputs is not None:
-            if not isinstance(inputs, list) or not inputs:
-                errors.append('inputs must be a non-empty list of channel names')
-            else:
-                unknown = [c for c in inputs if c not in VALID_INPUTS]
-                if unknown:
-                    errors.append(f'Unknown input channels {unknown}; '
-                                  f'valid names are {list(VALID_INPUTS)}')
+        if inputs is None:
+            errors.append(MISSING_INPUTS)
+        elif not isinstance(inputs, list) or not inputs:
+            errors.append('inputs must be a non-empty list of channel names')
+        else:
+            unknown = [c for c in inputs if c not in VALID_INPUTS]
+            if unknown:
+                errors.append(f'Unknown input channels {unknown}; '
+                              f'valid names are {list(VALID_INPUTS)}')
+            repeated = sorted({c for c in inputs if inputs.count(c) > 1})
+            if repeated:
+                errors.append(f'Repeated input channels {repeated}')
 
         return errors
 

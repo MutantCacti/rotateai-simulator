@@ -45,23 +45,27 @@ All hardware-specific constants are set in the config TOML. See `config/stm32u5.
 | `uA_per_MHz` | Current draw per MHz | uA/MHz |
 | `max_frequency` | Maximum operating frequency | MHz |
 | `sleep_current_uA` | Sleep current | uA |
-| `inputs` | Input channels, in order (optional) | — |
+| `inputs` | Input channels, in order (required) | — |
 | `cmdline` | Extra arguments passed to binary (optional) | — |
 
 `inputs` names the channels the binary expects, from `ax ay az mx my mz p`,
-and defaults to `["ax", "ay", "az", "p"]`. A pipeline's `INPUT_CHANNELS`
-varies, so a 7-channel model pipeline needs
+and must match the `INPUT_CHANNELS` the binary was compiled with:
 
 ```toml
-inputs = ["ax", "ay", "az", "mx", "my", "mz", "p"]
+inputs = ["ax", "ay", "az", "p"]                    # 4 channels, A + p
+inputs = ["ax", "ay", "az", "mx", "my", "mz", "p"]  # 7 channels, A + M + p
 ```
+
+It has no default. A wrong width does not fail cleanly: the simulator either
+hangs waiting on the binary or silently misreads every sample.
 
 Only the `.mat` variables the listed channels need are required, so a 4-channel
 binary is not blocked by a file without `M`.
 
 `cmdline` is per-pipeline: arguments written for one binary will make another
-exit non-zero. `config/stm32u5.toml` holds board constants only;
-`config/surface.toml` and `config/prhpredict.toml` add the per-pipeline parts.
+exit non-zero. `config/stm32u5.toml` is for a 4-channel pipeline with no
+arguments; `config/surface.toml` is the same board running a 7-channel pipeline
+with a `cmdline`.
 
 ## Report Format
 
@@ -97,7 +101,7 @@ Three notes on reading a report:
 
 The inference binary communicates over stdin/stdout in lock-step. For each input sample:
 
-- **Input**: one float32 per channel in `inputs`, in that order — by default 4 (`ax, ay, az, p`, 16 bytes), 7 for the model pipelines
+- **Input**: one float32 per channel in `inputs`, in that order — 4 (`ax, ay, az, p`, 16 bytes) or 7 (`ax, ay, az, mx, my, mz, p`, 28 bytes)
 - **Flag byte**: 1 byte — `0x01` if output follows, `0x00` if no output for this sample
 - **Output** (only when flag is `0x01`): 3 float32s — `pitch, roll, heading` in radians (12 bytes)
 

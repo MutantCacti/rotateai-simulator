@@ -23,6 +23,7 @@ DMIPS_per_MHz = 1.5
 uA_per_MHz = 51.6
 max_frequency = 160
 sleep_current_uA = 10
+inputs = ["ax", "ay", "az", "p"]
 '''
 
 NESTED_TOML = '''\
@@ -35,6 +36,9 @@ DMIPS_per_MHz = 2.0
 uA_per_MHz = 51.6
 max_frequency = 160
 sleep_current_uA = 5
+
+[pipeline]
+inputs = ["ax", "ay", "az", "mx", "my", "mz", "p"]
 '''
 
 @pytest.fixture
@@ -117,7 +121,8 @@ class TestValidate:
 
     def _make_config(self, **overrides):
         '''Build a valid flat config dict, then apply overrides.'''
-        base = {'sample_rate': 5, 'voltage': 1.8, 'DMIPS_per_MHz': 1.5, 'uA_per_MHz': 51.6, 'max_frequency': 160, 'sleep_current_uA': 10}
+        base = {'sample_rate': 5, 'voltage': 1.8, 'DMIPS_per_MHz': 1.5, 'uA_per_MHz': 51.6, 'max_frequency': 160, 'sleep_current_uA': 10,
+                'inputs': ['ax', 'ay', 'az', 'p']}
         base.update(overrides)
         return base
 
@@ -152,6 +157,41 @@ class TestValidate:
         cfg = tomllib.loads(NESTED_TOML)
         errors = self._config().validate(cfg)
         assert errors == []
+
+    def test_missing_inputs_rejected(self):
+        '''No default: a wrong width hangs or misreads, so absence is an error.'''
+        cfg = self._make_config()
+        del cfg['inputs']
+        errors = self._config().validate(cfg)
+        assert any('Missing variable inputs' in e for e in errors)
+
+    def test_missing_inputs_message_gives_both_widths(self):
+        cfg = self._make_config()
+        del cfg['inputs']
+        msg = '\n'.join(self._config().validate(cfg))
+        assert 'INPUT_CHANNELS' in msg
+        assert 'inputs = ["ax", "ay", "az", "p"]' in msg
+        assert 'inputs = ["ax", "ay", "az", "mx", "my", "mz", "p"]' in msg
+
+    def test_seven_inputs_accepted(self):
+        cfg = self._make_config(inputs=['ax', 'ay', 'az', 'mx', 'my', 'mz', 'p'])
+        assert self._config().validate(cfg) == []
+
+    def test_unknown_input_rejected(self):
+        errors = self._config().validate(self._make_config(inputs=['ax', 'ay', 'az', 'q']))
+        assert any("Unknown input channels ['q']" in e for e in errors)
+
+    def test_empty_inputs_rejected(self):
+        errors = self._config().validate(self._make_config(inputs=[]))
+        assert any('non-empty list' in e for e in errors)
+
+    def test_non_list_inputs_rejected(self):
+        errors = self._config().validate(self._make_config(inputs='ax ay az p'))
+        assert any('non-empty list' in e for e in errors)
+
+    def test_repeated_input_rejected(self):
+        errors = self._config().validate(self._make_config(inputs=['ax', 'ay', 'az', 'az']))
+        assert any("Repeated input channels ['az']" in e for e in errors)
 
 
 # MARK: extract_values
@@ -212,6 +252,19 @@ class TestInit:
         with pytest.raises(SystemExit):
             Config(bad_values_config)
 
+    def test_missing_inputs_exits_with_message(self, tmp_path, capsys):
+        path = tmp_path / 'no_inputs.toml'
+        path.write_text(VALID_TOML.replace('inputs = ["ax", "ay", "az", "p"]\n', ''))
+        with pytest.raises(SystemExit):
+            Config(str(path))
+        assert 'Missing variable inputs' in capsys.readouterr().err
+
+    def test_inputs_parsed(self, valid_config):
+        assert Config(valid_config).inputs == ['ax', 'ay', 'az', 'p']
+
+    def test_nested_inputs_parsed(self, nested_config):
+        assert len(Config(nested_config).inputs) == 7
+
     def test_cmdline_defaults_to_none(self, valid_config):
         c = Config(valid_config)
         assert c.cmdline is None
@@ -226,6 +279,7 @@ DMIPS_per_MHz = 1.5
 uA_per_MHz = 51.6
 max_frequency = 160
 sleep_current_uA = 10
+inputs = ["ax", "ay", "az", "p"]
 cmdline = "--offset 50"
 ''')
         c = Config(str(path))
@@ -236,6 +290,9 @@ cmdline = "--offset 50"
 
 class TestToDict:
     '''Tests for the to_dict method.'''
+
+    def test_to_dict_includes_inputs(self, valid_config):
+        assert Config(valid_config).to_dict()['inputs'] == ['ax', 'ay', 'az', 'p']
 
     def test_to_dict_excludes_cmdline_when_none(self, valid_config):
         c = Config(valid_config)
@@ -252,6 +309,7 @@ DMIPS_per_MHz = 1.5
 uA_per_MHz = 51.6
 max_frequency = 160
 sleep_current_uA = 10
+inputs = ["ax", "ay", "az", "p"]
 cmdline = "--offset 50"
 ''')
         c = Config(str(path))

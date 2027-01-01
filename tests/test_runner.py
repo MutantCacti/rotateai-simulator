@@ -10,7 +10,7 @@ import numpy as np
 from unittest.mock import patch
 from pathlib import Path
 from simulator.runner import SimResult, Simulator
-from conftest import mock_benchmarker
+from conftest import INPUTS_4, mock_benchmarker
 
 
 # MARK: fixtures
@@ -27,12 +27,12 @@ def _make_data(n: int = 10) -> dict[str, np.ndarray]:
     }
 
 
-def _make_simulator(binary_path: Path, inputs=None) -> Simulator:
+def _make_simulator(binary_path: Path, inputs=INPUTS_4) -> Simulator:
     '''Create a Simulator without running __init__.'''
     obj = object.__new__(Simulator)
     obj.binary = binary_path
     obj.cmdline = None
-    obj.inputs = list(inputs) if inputs else ['ax', 'ay', 'az', 'p']
+    obj.inputs = list(inputs)
     return obj
 
 
@@ -86,17 +86,17 @@ class TestSimulatorInit:
     '''Tests for Simulator.__init__.'''
 
     def test_valid_binary(self, repeater):
-        s = Simulator(str(repeater))
+        s = Simulator(str(repeater), inputs=INPUTS_4)
         assert s.binary == repeater
         assert s.cmdline is None
 
     def test_valid_binary_with_cmdline(self, repeater):
-        s = Simulator(str(repeater), cmdline='--offset 50')
+        s = Simulator(str(repeater), cmdline='--offset 50', inputs=INPUTS_4)
         assert s.cmdline == '--offset 50'
 
     def test_nonexistent_binary_exits(self, tmp_path):
         with pytest.raises(SystemExit):
-            Simulator(str(tmp_path / 'no_such_binary'))
+            Simulator(str(tmp_path / 'no_such_binary'), inputs=INPUTS_4)
 
 
 # MARK: Simulator.run

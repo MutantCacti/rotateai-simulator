@@ -9,6 +9,7 @@ import pytest
 import numpy as np
 import scipy.io as sio
 from simulator.data import Data
+from conftest import INPUTS_4
 
 
 # MARK: fixtures
@@ -89,7 +90,7 @@ class TestValidate:
     def _validator(self):
         '''Return a Data instance without running __init__.'''
         d = object.__new__(Data)
-        d.inputs = ['ax', 'ay', 'az', 'p']
+        d.inputs = list(INPUTS_4)
         d.sample_rate = None
         return d
 
@@ -179,34 +180,34 @@ class TestInitSingleFile:
     '''Tests for constructing Data from a single .mat file.'''
 
     def test_loads_valid_file(self, valid_mat):
-        d = Data(valid_mat)
+        d = Data(valid_mat, inputs=INPUTS_4)
         assert len(d.batches) == 1
         assert 'A' in d.batches[0]
 
     def test_source_key_set(self, valid_mat):
-        d = Data(valid_mat)
+        d = Data(valid_mat, inputs=INPUTS_4)
         assert '_source' in d.batches[0]
         assert d.batches[0]['_source'] == 'valid.mat'
 
     def test_nonexistent_path_exits(self, tmp_path):
         with pytest.raises(SystemExit):
-            Data(str(tmp_path / 'does_not_exist.mat'))
+            Data(str(tmp_path / 'does_not_exist.mat'), inputs=INPUTS_4)
 
     def test_non_mat_extension_exits(self, tmp_path):
         csv = tmp_path / 'data.csv'
         csv.write_text('a,b,c')
         with pytest.raises(SystemExit):
-            Data(str(csv))
+            Data(str(csv), inputs=INPUTS_4)
 
     def test_corrupt_file_exits(self, tmp_path):
         bad = tmp_path / 'bad.mat'
         bad.write_text('not matlab')
         with pytest.raises(SystemExit):
-            Data(str(bad))
+            Data(str(bad), inputs=INPUTS_4)
 
     def test_validation_failure_single_file_exits(self, missing_keys_mat):
         with pytest.raises((SystemExit)):
-            Data(missing_keys_mat)
+            Data(missing_keys_mat, inputs=INPUTS_4)
 
 
 # MARK: init dir
@@ -215,11 +216,11 @@ class TestInitDirectory:
     '''Tests for constructing Data from a directory of .mat files.'''
 
     def test_loads_all_files(self, valid_mat_dir):
-        d = Data(valid_mat_dir)
+        d = Data(valid_mat_dir, inputs=INPUTS_4)
         assert len(d.batches) == 3
 
     def test_source_keys_set_from_filenames(self, valid_mat_dir):
-        d = Data(valid_mat_dir)
+        d = Data(valid_mat_dir, inputs=INPUTS_4)
         sources = sorted(b['_source'] for b in d.batches)
         assert sources == ['file_0.mat', 'file_1.mat', 'file_2.mat']
 
@@ -227,24 +228,24 @@ class TestInitDirectory:
         empty = tmp_path / 'empty'
         empty.mkdir()
         with pytest.raises(SystemExit):
-            Data(str(empty))
+            Data(str(empty), inputs=INPUTS_4)
 
     def test_directory_no_mat_files_exits(self, tmp_path):
         (tmp_path / 'readme.txt').write_text('hello')
         with pytest.raises(SystemExit):
-            Data(str(tmp_path))
+            Data(str(tmp_path), inputs=INPUTS_4)
 
 
 # MARK: iter
 
 class TestIter:
     def test_iterates_over_batches(self, valid_mat):
-        d = Data(valid_mat)
+        d = Data(valid_mat, inputs=INPUTS_4)
         batches = list(d)
         assert len(batches) == 1
         assert 'A' in batches[0]
 
     def test_multiple_batches(self, valid_mat_dir):
-        d = Data(valid_mat_dir)
+        d = Data(valid_mat_dir, inputs=INPUTS_4)
         batches = list(d)
         assert len(batches) == 3

@@ -54,13 +54,14 @@ class SimResult:
 class Simulator:
     '''The executor of single simulations.'''
 
-    def __init__(self, binary_path_str: str, cmdline: str = None,
-                 inputs: list[str] | None = None) -> None:
+    def __init__(self, binary_path_str: str, cmdline: str = None, *,
+                 inputs: list[str]) -> None:
         '''Load and validate the binary file.
 
         `inputs` is the binary's input contract, from the config. It used to be
         hard-coded to ax/ay/az/p, which meant the 7-channel model pipelines
         (TASK_NOT_spermwhale, built as `surface`) could not run here at all.
+        It is required, with no fallback: see config.MISSING_INPUTS.
         '''
         binary_path = Path(binary_path_str)
         if not binary_path.is_absolute():
@@ -74,7 +75,7 @@ class Simulator:
             sys.exit(1)
 
         self.cmdline = cmdline
-        self.inputs = list(inputs) if inputs else ['ax', 'ay', 'az', 'p']
+        self.inputs = list(inputs)
 
 
     @staticmethod

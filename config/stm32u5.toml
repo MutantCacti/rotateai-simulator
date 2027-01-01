@@ -1,5 +1,5 @@
-# Board constants for the STM32U5. Pipeline-specific settings (cmdline, input
-# channels) live in the per-pipeline configs beside this file.
+# STM32U5 running a 4-channel pipeline such as `prhpredict`, which takes no
+# arguments. See surface.toml for a 7-channel pipeline that takes a cmdline.
 # https://www.st.com/resource/en/application_note/an5652-how-to-optimize-power-consumption-on-stm32u5-mcus-stmicroelectronics.pdf
 
 [config]
@@ -9,3 +9,4 @@ DMIPS_per_MHz = 1.5
 uA_per_MHz = 51.6
 max_frequency = 160     # MHz
 sleep_current_uA = 10   # uA
+inputs = ["ax", "ay", "az", "p"]

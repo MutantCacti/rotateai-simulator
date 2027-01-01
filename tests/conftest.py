@@ -19,6 +19,9 @@ SKIPPER_SRC = FIXTURES / 'skipper.c'
 FAILER_SRC = FIXTURES / 'failer.c'
 TINY_MAT = FIXTURES / 'mn11_157aprh_tiny.mat'
 
+INPUTS_4 = ['ax', 'ay', 'az', 'p']
+INPUTS_7 = ['ax', 'ay', 'az', 'mx', 'my', 'mz', 'p']
+
 
 @pytest.fixture(scope='session')
 def repeater(tmp_path_factory) -> Path:
@@ -83,6 +86,7 @@ DMIPS_per_MHz = 1.5
 uA_per_MHz = 51.6
 max_frequency = 160
 sleep_current_uA = 10
+inputs = ["ax", "ay", "az", "p"]
 ''')
     return Config(str(path))
 

@@ -13,7 +13,7 @@ from unittest.mock import patch
 from simulator.data import Data
 from simulator.runner import Simulator, SimResult
 from simulator.report import save_report, calculate_errors
-from conftest import TINY_MAT, mock_benchmarker
+from conftest import TINY_MAT, INPUTS_4, mock_benchmarker
 
 
 # MARK: data loading
@@ -24,13 +24,13 @@ class TestDataLoading:
     def test_loads_tiny_mat(self):
         if not TINY_MAT.is_file():
             pytest.skip('tiny mat fixture not found')
-        d = Data(str(TINY_MAT))
+        d = Data(str(TINY_MAT), inputs=INPUTS_4)
         assert len(d) == 1
 
     def test_batch_has_required_keys(self):
         if not TINY_MAT.is_file():
             pytest.skip('tiny mat fixture not found')
-        d = Data(str(TINY_MAT))
+        d = Data(str(TINY_MAT), inputs=INPUTS_4)
         batch = d.batches[0]
         for key in ['A', 'Aw', 'p', 'pitch', 'roll', 'head', '_source']:
             assert key in batch
@@ -38,7 +38,7 @@ class TestDataLoading:
     def test_batch_shapes_consistent(self):
         if not TINY_MAT.is_file():
             pytest.skip('tiny mat fixture not found')
-        d = Data(str(TINY_MAT))
+        d = Data(str(TINY_MAT), inputs=INPUTS_4)
         batch = d.batches[0]
         n = len(batch['p'])
         assert batch['A'].shape == (n, 3)
@@ -50,7 +50,7 @@ class TestDataLoading:
     def test_source_is_filename(self):
         if not TINY_MAT.is_file():
             pytest.skip('tiny mat fixture not found')
-        d = Data(str(TINY_MAT))
+        d = Data(str(TINY_MAT), inputs=INPUTS_4)
         assert d.batches[0]['_source'] == 'mn11_157aprh_tiny.mat'
 
 
@@ -62,10 +62,10 @@ class TestSimulateWithRepeater:
     def test_run_completes(self, repeater):
         if not TINY_MAT.is_file():
             pytest.skip('tiny mat fixture not found')
-        d = Data(str(TINY_MAT))
+        d = Data(str(TINY_MAT), inputs=INPUTS_4)
         batch = d.batches[0]
         sim = object.__new__(Simulator)
-        sim.inputs = ['ax', 'ay', 'az', 'p']
+        sim.inputs = list(INPUTS_4)
         sim.binary = repeater
         sim.cmdline = None
 
@@ -78,11 +78,11 @@ class TestSimulateWithRepeater:
     def test_output_shapes_match_input(self, repeater):
         if not TINY_MAT.is_file():
             pytest.skip('tiny mat fixture not found')
-        d = Data(str(TINY_MAT))
+        d = Data(str(TINY_MAT), inputs=INPUTS_4)
         batch = d.batches[0]
         n = len(batch['p'])
         sim = object.__new__(Simulator)
-        sim.inputs = ['ax', 'ay', 'az', 'p']
+        sim.inputs = list(INPUTS_4)
         sim.binary = repeater
         sim.cmdline = None
 
@@ -98,10 +98,10 @@ class TestSimulateWithRepeater:
         So result.prh = (ax, ay, az) for each sample.'''
         if not TINY_MAT.is_file():
             pytest.skip('tiny mat fixture not found')
-        d = Data(str(TINY_MAT))
+        d = Data(str(TINY_MAT), inputs=INPUTS_4)
         batch = d.batches[0]
         sim = object.__new__(Simulator)
-        sim.inputs = ['ax', 'ay', 'az', 'p']
+        sim.inputs = list(INPUTS_4)
         sim.binary = repeater
         sim.cmdline = None
 
@@ -123,10 +123,10 @@ class TestErrorWithRepeater:
         so PRH and Aw error against ground truth should be nonzero.'''
         if not TINY_MAT.is_file():
             pytest.skip('tiny mat fixture not found')
-        d = Data(str(TINY_MAT))
+        d = Data(str(TINY_MAT), inputs=INPUTS_4)
         batch = d.batches[0]
         sim = object.__new__(Simulator)
-        sim.inputs = ['ax', 'ay', 'az', 'p']
+        sim.inputs = list(INPUTS_4)
         sim.binary = repeater
         sim.cmdline = None
 
@@ -142,10 +142,10 @@ class TestErrorWithRepeater:
     def test_errors_are_per_axis(self, repeater):
         if not TINY_MAT.is_file():
             pytest.skip('tiny mat fixture not found')
-        d = Data(str(TINY_MAT))
+        d = Data(str(TINY_MAT), inputs=INPUTS_4)
         batch = d.batches[0]
         sim = object.__new__(Simulator)
-        sim.inputs = ['ax', 'ay', 'az', 'p']
+        sim.inputs = list(INPUTS_4)
         sim.binary = repeater
         sim.cmdline = None
 
@@ -167,10 +167,10 @@ class TestReportGeneration:
     def _run_and_save(self, repeater, config, tmp_path):
         if not TINY_MAT.is_file():
             pytest.skip('tiny mat fixture not found')
-        d = Data(str(TINY_MAT))
+        d = Data(str(TINY_MAT), inputs=INPUTS_4)
         batch = d.batches[0]
         sim = object.__new__(Simulator)
-        sim.inputs = ['ax', 'ay', 'az', 'p']
+        sim.inputs = list(INPUTS_4)
         sim.binary = repeater
         sim.cmdline = None
 
@@ -228,11 +228,11 @@ class TestSimulateWithSkipper:
     def test_output_count_is_half(self, skipper):
         if not TINY_MAT.is_file():
             pytest.skip('tiny mat fixture not found')
-        d = Data(str(TINY_MAT))
+        d = Data(str(TINY_MAT), inputs=INPUTS_4)
         batch = d.batches[0]
         n = len(batch['p'])
         sim = object.__new__(Simulator)
-        sim.inputs = ['ax', 'ay', 'az', 'p']
+        sim.inputs = list(INPUTS_4)
         sim.binary = skipper
         sim.cmdline = None
 
@@ -246,10 +246,10 @@ class TestSimulateWithSkipper:
         '''Errors should align ground truth by output indices.'''
         if not TINY_MAT.is_file():
             pytest.skip('tiny mat fixture not found')
-        d = Data(str(TINY_MAT))
+        d = Data(str(TINY_MAT), inputs=INPUTS_4)
         batch = d.batches[0]
         sim = object.__new__(Simulator)
-        sim.inputs = ['ax', 'ay', 'az', 'p']
+        sim.inputs = list(INPUTS_4)
         sim.binary = skipper
         sim.cmdline = None
 

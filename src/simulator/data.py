@@ -22,14 +22,14 @@ CHANNEL_SOURCE = {
 class Data:
     '''The top-level list of deployments to simulate against.'''
 
-    def __init__(self, data_path_str: str, inputs: list[str] | None = None,
+    def __init__(self, data_path_str: str, *, inputs: list[str],
                  sample_rate: float | None = None) -> None:
         '''Load the data path as a file or directory and populate batches.
 
         `inputs` is the binary's input contract (config.inputs). Only the .mat
         variables it actually needs are required, so a 4-channel pipeline is
         not blocked by a file without M, and a 7-channel one is not run against
-        one silently.
+        one silently. It is required: see config.MISSING_INPUTS.
 
         `sample_rate` is the config's rate. Nothing used to check it against
         the file's own fs, so a 10 Hz deployment would be simulated as though
@@ -39,7 +39,7 @@ class Data:
         if not data_path.is_absolute():
             data_path = Path.cwd() / data_path_str
 
-        self.inputs = list(inputs) if inputs else ['ax', 'ay', 'az', 'p']
+        self.inputs = list(inputs)
         self.sample_rate = sample_rate
         self.batches = []
         self.names = []
