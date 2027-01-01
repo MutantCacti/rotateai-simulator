@@ -8,6 +8,7 @@ Created: 2026-02-24
 import sys
 import struct
 import subprocess
+import tempfile
 import time
 import numpy as np
 from pathlib import Path
@@ -79,13 +80,20 @@ class Simulator:
 
 
     @staticmethod
-    def _cleanup(process):
-        '''Close all process pipes to prevent finalizer errors.'''
-        for pipe in (process.stdin, process.stdout, process.stderr):
+    def _cleanup(process, stderr_file):
+        '''Close all process pipes and the stderr file to prevent finalizer errors.'''
+        for pipe in (process.stdin, process.stdout, stderr_file):
             try:
                 pipe.close()
             except Exception:
                 pass
+
+
+    @staticmethod
+    def _read_stderr(stderr_file) -> str:
+        '''Return everything the binary wrote to stderr. Call after it exits.'''
+        stderr_file.seek(0)
+        return stderr_file.read().decode(errors='replace').strip()
 
 
     def run(self, data: dict[str, np.ndarray], progress=None) -> SimResult:
@@ -110,11 +118,16 @@ class Simulator:
         if self.cmdline:
             cmd.extend(self.cmdline.split())
 
+        # stderr goes to a file, not a pipe. Nothing reads it until the binary
+        # exits, so a pipe would fill at 64 KiB and block the binary mid-write
+        # while this loop blocks waiting for its flag byte: a deadlock. A file
+        # has no such limit and needs no reader thread.
+        stderr_file = tempfile.TemporaryFile()
         process = subprocess.Popen(
             cmd,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            stderr=stderr_file,
         )
 
         # Pass it to the benchmarker
@@ -136,11 +149,11 @@ class Simulator:
                 process.stdin.flush()
             except BrokenPipeError:
                 process.wait()
-                stderr = process.stderr.read().decode().strip()
+                stderr = self._read_stderr(stderr_file)
                 msg = f'Binary exited with code {process.returncode}'
                 if stderr:
                     msg += f': {stderr}'
-                self._cleanup(process)
+                self._cleanup(process, stderr_file)
                 print(msg, file=sys.stderr)
                 sys.exit(1)
 
@@ -148,11 +161,11 @@ class Simulator:
             flag = process.stdout.read(1)
             if len(flag) != 1:
                 process.wait()
-                stderr = process.stderr.read().decode().strip()
+                stderr = self._read_stderr(stderr_file)
                 msg = f'Binary returned {len(flag)} bytes for flag, expected 1'
                 if stderr:
                     msg += f': {stderr}'
-                self._cleanup(process)
+                self._cleanup(process, stderr_file)
                 print(msg, file=sys.stderr)
                 sys.exit(1)
 
@@ -160,21 +173,21 @@ class Simulator:
                 # Output follows: 3 float32s = 12 bytes (pitch, roll, heading in radians)
                 output = process.stdout.read(12)
                 if len(output) != 12:
-                    self._cleanup(process)
+                    self._cleanup(process, stderr_file)
                     print(f'Binary returned {len(output)} bytes, expected 12.', file=sys.stderr)
                     sys.exit(1)
 
                 try:
                     corrected_sample = struct.unpack('3f', output)
                 except struct.error as e:
-                    self._cleanup(process)
+                    self._cleanup(process, stderr_file)
                     print(f'Parsing binary output failed: {e}', file=sys.stderr)
                     sys.exit(1)
 
                 result.add_row(corrected_sample, i)
 
             elif flag != b'\x00':
-                self._cleanup(process)
+                self._cleanup(process, stderr_file)
                 print(f'Binary returned invalid flag byte: {flag!r}', file=sys.stderr)
                 sys.exit(1)
 
@@ -185,12 +198,12 @@ class Simulator:
         if remaining:
             print(f'Warning: binary wrote {len(remaining)} extra bytes after expected output.')
         process.wait()
-        stderr = process.stderr.read().decode().strip()
+        stderr = self._read_stderr(stderr_file)
         if process.returncode != 0:
             msg = f'Binary exited with code {process.returncode}'
             if stderr:
                 msg += f': {stderr}'
-            self._cleanup(process)
+            self._cleanup(process, stderr_file)
             print(msg, file=sys.stderr)
             sys.exit(1)
 
@@ -200,6 +213,7 @@ class Simulator:
                 result.arena_used_bytes = int(line.split(':')[1])
                 break
 
+        self._cleanup(process, stderr_file)
         benchmarker.collect()
 
         return result

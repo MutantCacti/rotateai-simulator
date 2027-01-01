@@ -18,6 +18,7 @@ REPEATER_SRC = FIXTURES / 'repeater.c'
 SKIPPER_SRC = FIXTURES / 'skipper.c'
 FAILER_SRC = FIXTURES / 'failer.c'
 REPEATER7_SRC = FIXTURES / 'repeater7.c'
+CHATTER_SRC = FIXTURES / 'chatter.c'
 TINY_MAT = FIXTURES / 'mn11_157aprh_tiny.mat'
 
 INPUTS_4 = ['ax', 'ay', 'az', 'p']
@@ -62,6 +63,12 @@ def failer(tmp_path_factory) -> Path:
 def repeater7(tmp_path_factory) -> Path:
     '''Compile the 7-channel repeater from tests/fixtures/repeater7.c.'''
     return _compile(REPEATER7_SRC, 'repeater7', tmp_path_factory)
+
+
+@pytest.fixture(scope='session')
+def chatter(tmp_path_factory) -> Path:
+    '''Compile the stderr-flooding repeater from tests/fixtures/chatter.c.'''
+    return _compile(CHATTER_SRC, 'chatter', tmp_path_factory)
 
 
 @pytest.fixture(scope='session')

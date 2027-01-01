@@ -6,6 +6,7 @@ Created: 2026-02-24
  Author: Maxence Morel Dierckx
 '''
 import pytest
+import signal
 import numpy as np
 from unittest.mock import patch
 from pathlib import Path
@@ -260,3 +261,34 @@ class TestBinaryErrorPropagation:
         captured = capsys.readouterr()
         assert 'I have failed' in captured.err
         assert 'flag' in captured.err
+
+
+# MARK: stderr volume
+
+@pytest.fixture
+def deadline():
+    '''Fail instead of hanging forever if the run deadlocks.'''
+    def expired(signum, frame):
+        raise TimeoutError('Simulator.run deadlocked')
+    previous = signal.signal(signal.SIGALRM, expired)
+    signal.alarm(10)
+    yield
+    signal.alarm(0)
+    signal.signal(signal.SIGALRM, previous)
+
+
+class TestStderrVolume:
+    '''A binary that writes more than a pipe buffer to stderr must not hang
+    the simulator, and its last stderr line must still be read.'''
+
+    def test_run_completes(self, chatter, deadline):
+        sim = _make_simulator(chatter)
+        with patch('simulator.runner.Benchmarker', return_value=mock_benchmarker()):
+            result = sim.run(_make_data(5))
+        assert result.output_count == 5
+
+    def test_arena_parsed_after_flood(self, chatter, deadline):
+        sim = _make_simulator(chatter)
+        with patch('simulator.runner.Benchmarker', return_value=mock_benchmarker()):
+            result = sim.run(_make_data(5))
+        assert result.arena_used_bytes == 4096
