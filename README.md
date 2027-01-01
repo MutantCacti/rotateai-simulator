@@ -77,7 +77,8 @@ The simulator produces JSON file(s) containing:
   cycle, and power split into `active_power_mW`, `sleep_power_mW` and their
   total
 - **error** stats - per-axis MAE and RMSE of the reconstructed `Aw` (g), or
-  `null` when the binary emitted no corrections
+  `null` when the binary emitted no corrections (a warning naming the file is
+  printed to stderr; the run still succeeds)
 
 See `docs/derivations.pdf` for how derived metrics are estimated.
 

@@ -19,6 +19,7 @@ SKIPPER_SRC = FIXTURES / 'skipper.c'
 FAILER_SRC = FIXTURES / 'failer.c'
 REPEATER7_SRC = FIXTURES / 'repeater7.c'
 CHATTER_SRC = FIXTURES / 'chatter.c'
+MUTE_SRC = FIXTURES / 'mute.c'
 TINY_MAT = FIXTURES / 'mn11_157aprh_tiny.mat'
 
 INPUTS_4 = ['ax', 'ay', 'az', 'p']
@@ -69,6 +70,12 @@ def repeater7(tmp_path_factory) -> Path:
 def chatter(tmp_path_factory) -> Path:
     '''Compile the stderr-flooding repeater from tests/fixtures/chatter.c.'''
     return _compile(CHATTER_SRC, 'chatter', tmp_path_factory)
+
+
+@pytest.fixture(scope='session')
+def mute(tmp_path_factory) -> Path:
+    '''Compile the never-emitting binary from tests/fixtures/mute.c.'''
+    return _compile(MUTE_SRC, 'mute', tmp_path_factory)
 
 
 @pytest.fixture(scope='session')

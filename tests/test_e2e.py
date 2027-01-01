@@ -209,3 +209,25 @@ class TestSevenChannelPipeline:
         report = json.loads(reports[0].read_text())
         assert report['config']['inputs'] == INPUTS_7
         assert report['benchmark']['output_ratio'] == 1.0
+
+
+# MARK: binary that emits nothing
+
+class TestNoOutputPipeline:
+    '''Zero corrections is valid: the run completes, the report is written
+    with a null error, and stderr says why.'''
+
+    def test_null_error_and_warning(self, mute, tmp_path, capsys):
+        _skip_if_missing()
+        args = Namespace(config=str(TESTCONFIG), binary=str(mute),
+                         data=str(TINY_MAT), output=str(tmp_path))
+        with patch('simulator.runner.Benchmarker', return_value=mock_benchmarker()):
+            with patch('simulator.__main__.tqdm', lambda it, **kw: it):
+                simulate(args)
+
+        reports = list(tmp_path.glob('simreport_mute_*.json'))
+        assert len(reports) == 1
+        report = json.loads(reports[0].read_text())
+        assert report['error'] is None
+        assert report['benchmark']['output_count'] == 0
+        assert 'mute emitted no corrections' in capsys.readouterr().err

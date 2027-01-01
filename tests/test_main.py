@@ -45,6 +45,45 @@ class TestHandleShutdown:
 
 # MARK: simulate
 
+class TestNoOutputWarning:
+    '''A binary that emits nothing is valid but gets a diagnostic.'''
+
+    def _run(self, output_count, cmdline=None):
+        with patch('simulator.__main__.Config') as MockConfig, \
+             patch('simulator.__main__.Data') as MockData, \
+             patch('simulator.__main__.Simulator') as MockSimulator, \
+             patch('simulator.__main__.save_report') as mock_save:
+            MockConfig.return_value.cmdline = cmdline
+            MockData.return_value.__iter__ = MagicMock(return_value=iter([{'_source': 'a.mat'}]))
+            MockData.return_value.__len__ = MagicMock(return_value=1)
+            result = MockSimulator.return_value.run.return_value
+            result.output_count = output_count
+            result.N = 178
+            simulate(SimpleNamespace(config='c.toml', binary='bin/surface', data='a.mat', output=None))
+            return mock_save
+
+    def test_warns_when_nothing_emitted(self, capsys):
+        self._run(0)
+        err = capsys.readouterr().err
+        assert 'surface emitted no corrections for a.mat (178 samples)' in err
+        assert '"error": null' in err
+
+    def test_still_writes_report(self):
+        assert self._run(0).call_count == 1
+
+    def test_names_cmdline_when_set(self, capsys):
+        self._run(0, cmdline='--surface-depth 5')
+        assert '"--surface-depth 5"' in capsys.readouterr().err
+
+    def test_no_cmdline_hint_without_cmdline(self, capsys):
+        self._run(0)
+        assert 'cmdline' not in capsys.readouterr().err
+
+    def test_quiet_when_output_emitted(self, capsys):
+        self._run(3)
+        assert 'Warning' not in capsys.readouterr().err
+
+
 class TestSimulate:
     '''Tests for the simulate orchestrator.'''
 

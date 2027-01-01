@@ -50,6 +50,17 @@ def validate_output_path(output_path_str: str) -> Path:
             sys.exit(1)
 
 
+def warn_no_output(binary: str, source: str, samples: int, cmdline: str | None) -> None:
+    '''Say why a report has a null error. Emitting nothing is valid, so the
+    run carries on, but it is rarely what was meant.'''
+    msg = (f'Warning: {binary} emitted no corrections for {source} '
+           f'({samples} samples), so its report has "error": null.')
+    if cmdline:
+        msg += (f'\n  Check the cmdline thresholds suit this deployment: '
+                f'"{cmdline}".')
+    print(msg, file=sys.stderr)
+
+
 def simulate(args):
     '''Load the config, data and binary and run the full simulation.'''
     config = Config(args.config)
@@ -61,6 +72,8 @@ def simulate(args):
 
     for i, batch in enumerate(data):
         result = simulator.run(batch, progress=partial(tqdm, desc=f'Batch {i + 1}/{len(data)}'))
+        if result.output_count == 0:
+            warn_no_output(binary_name, batch['_source'], result.N, config.cmdline)
 
         save_report(binary_name, config, batch, result, output_path)
 
