@@ -99,10 +99,10 @@ class TestE2EBenchmark:
         assert 'memory_usage_KiB' in report['benchmark']
 
     def test_has_instructions(self, report):
-        assert report['benchmark']['instructions_per_inference'] > 0
+        assert report['benchmark']['instructions_per_sample'] > 0
 
     def test_has_flops(self, report):
-        assert isinstance(report['benchmark']['FLOPS_per_inference'], int)
+        assert isinstance(report['benchmark']['FLOPS_per_sample'], int)
 
     def test_has_output_count(self, report):
         assert report['benchmark']['output_count'] > 0
@@ -119,8 +119,8 @@ class TestE2EDerived:
     def test_minimum_frequency_positive(self, report):
         assert report['derived']['minimum_operating_frequency_MHz'] > 0
 
-    def test_energy_per_inference_positive(self, report):
-        assert report['derived']['energy_per_inference_mJ'] > 0
+    def test_energy_per_sample_positive(self, report):
+        assert report['derived']['energy_per_sample_mJ'] > 0
 
     def test_duty_cycle_in_range(self, report):
         dc = report['derived']['duty_cycle']
@@ -136,21 +136,21 @@ class TestE2EError:
     '''Verify error metrics structure and values.'''
 
     def test_error_keys_present(self, report):
-        for key in ['MAE_PRH_rad', 'RMSE_PRH_rad', 'MAE_Aw_g', 'RMSE_Aw_g']:
+        for key in ['MAE_Aw_g', 'RMSE_Aw_g']:
             assert key in report['error']
 
     def test_error_values_are_3_element_lists(self, report):
-        for key in ['MAE_PRH_rad', 'RMSE_PRH_rad', 'MAE_Aw_g', 'RMSE_Aw_g']:
+        for key in ['MAE_Aw_g', 'RMSE_Aw_g']:
             assert isinstance(report['error'][key], list)
             assert len(report['error'][key]) == 3
 
     def test_errors_are_nonzero(self, report):
         '''Repeater echoes raw inputs (treated as fake angles), so error > 0.'''
-        for key in ['MAE_PRH_rad', 'MAE_Aw_g']:
+        for key in ['MAE_Aw_g']:
             assert all(v > 0 for v in report['error'][key])
 
     def test_rmse_geq_mae(self, report):
-        for metric in ['PRH_rad', 'Aw_g']:
+        for metric in ['Aw_g']:
             mae = report['error'][f'MAE_{metric}']
             rmse = report['error'][f'RMSE_{metric}']
             for m, r in zip(mae, rmse):

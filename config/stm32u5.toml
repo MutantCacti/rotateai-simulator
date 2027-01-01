@@ -1,4 +1,5 @@
-# Default configuration for the STM32U5.
+# Board constants for the STM32U5. Pipeline-specific settings (cmdline, input
+# channels) live in the per-pipeline configs beside this file.
 # https://www.st.com/resource/en/application_note/an5652-how-to-optimize-power-consumption-on-stm32u5-mcus-stmicroelectronics.pdf
 
 [config]
@@ -8,4 +9,3 @@ DMIPS_per_MHz = 1.5
 uA_per_MHz = 51.6
 max_frequency = 160     # MHz
 sleep_current_uA = 10   # uA
-cmdline = "--strategy start --surface-depth 5 --dive-depth 10"

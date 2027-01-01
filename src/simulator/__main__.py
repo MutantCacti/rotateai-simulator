@@ -53,8 +53,9 @@ def validate_output_path(output_path_str: str) -> Path:
 def simulate(args):
     '''Load the config, data and binary and run the full simulation.'''
     config = Config(args.config)
-    data = Data(args.data)
-    simulator = Simulator(args.binary, cmdline=config.cmdline)
+    data = Data(args.data, inputs=config.inputs, sample_rate=config.sample_rate)
+    simulator = Simulator(args.binary, cmdline=config.cmdline,
+                          inputs=config.inputs)
     output_path = validate_output_path(args.output)
     binary_name = args.binary.split("/")[-1]
 

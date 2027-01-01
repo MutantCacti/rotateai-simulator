@@ -13,6 +13,13 @@ except ImportError:
 from pathlib import Path
 
 
+# The input contract is per-binary. A pipeline's INPUT_CHANNELS (model_params.h)
+# and the web UI's in_cols already vary; this is the key that lets a config say
+# so. Names map to columns of the .mat variables in data.py.
+VALID_INPUTS = ('ax', 'ay', 'az', 'mx', 'my', 'mz', 'p')
+DEFAULT_INPUTS = ['ax', 'ay', 'az', 'p']
+
+
 class Config:
     '''A configuration object.'''
 
@@ -34,6 +41,7 @@ class Config:
             values = self.extract_values(data)
             (self.sample_rate, self.voltage, self.DMIPS_per_MHz, self.uA_per_MHz, self.max_frequency, self.sleep_current_uA) = values
             self.cmdline = self.get_nested_value(data, 'cmdline')
+            self.inputs = self.get_nested_value(data, 'inputs') or list(DEFAULT_INPUTS)
 
         else:
             errors_str = '\n'.join(errors)
@@ -59,6 +67,16 @@ class Config:
 
                 except TypeError:
                     errors.append(f'{key} must be a number')
+
+        inputs = self.get_nested_value(config, 'inputs')
+        if inputs is not None:
+            if not isinstance(inputs, list) or not inputs:
+                errors.append('inputs must be a non-empty list of channel names')
+            else:
+                unknown = [c for c in inputs if c not in VALID_INPUTS]
+                if unknown:
+                    errors.append(f'Unknown input channels {unknown}; '
+                                  f'valid names are {list(VALID_INPUTS)}')
 
         return errors
 
@@ -96,4 +114,5 @@ class Config:
         }
         if self.cmdline is not None:
             d['cmdline'] = self.cmdline
+        d['inputs'] = self.inputs
         return d

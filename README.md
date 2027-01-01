@@ -44,23 +44,60 @@ All hardware-specific constants are set in the config TOML. See `config/stm32u5.
 | `DMIPS_per_MHz` | Dhrystone throughput | DMIPS/MHz |
 | `uA_per_MHz` | Current draw per MHz | uA/MHz |
 | `max_frequency` | Maximum operating frequency | MHz |
+| `sleep_current_uA` | Sleep current | uA |
+| `inputs` | Input channels, in order (optional) | — |
 | `cmdline` | Extra arguments passed to binary (optional) | — |
+
+`inputs` names the channels the binary expects, from `ax ay az mx my mz p`,
+and defaults to `["ax", "ay", "az", "p"]`. A pipeline's `INPUT_CHANNELS`
+varies, so a 7-channel model pipeline needs
+
+```toml
+inputs = ["ax", "ay", "az", "mx", "my", "mz", "p"]
+```
+
+Only the `.mat` variables the listed channels need are required, so a 4-channel
+binary is not blocked by a file without `M`.
+
+`cmdline` is per-pipeline: arguments written for one binary will make another
+exit non-zero. `config/stm32u5.toml` holds board constants only;
+`config/surface.toml` and `config/prhpredict.toml` add the per-pipeline parts.
 
 ## Report Format
 
 The simulator produces JSON file(s) containing:
 
-- **benchmark** stats - file size, peak memory, instructions and FLOPs per inference, output count and ratio
-- **derived** stats - minimum operating frequency, energy per inference, duty cycle, power consumption
-- **error** stats - per-channel MAE and RMSE for accelerometer (g) and magnetometer (uT)
+- **benchmark** stats - file size, peak memory, instructions and FLOPs per
+  *sample*, output count and ratio
+- **derived** stats - minimum operating frequency, energy per sample, duty
+  cycle, and power split into `active_power_mW`, `sleep_power_mW` and their
+  total
+- **error** stats - per-axis MAE and RMSE of the reconstructed `Aw` (g), or
+  `null` when the binary emitted no corrections
 
 See `docs/derivations.pdf` for how derived metrics are estimated.
+
+Three notes on reading a report:
+
+- **Per sample, not per inference.** `instructions_per_sample` is the total
+  divided by the input length. It includes the stdio harness, which is a
+  blocking read and a flush per sample here and would be a DMA transfer on a
+  tag, so it is an upper bound.
+- **Active and sleep power are separate** because the sleep floor is a property
+  of the board, identical for every pipeline. At 10 uA and 1.2 V it is 12 uW,
+  which is larger than a cheap pipeline's entire compute: quoting only the
+  total makes two pipelines an order of magnitude apart look similar.
+- **There is no PRH error.** A binary emits the *tag-on-animal* rotation, while
+  a file's `pitch`/`roll`/`head` is the *animal's* attitude
+  (`pitch == asin(Aw_x/|Aw|)` to 2e-16). The two were never comparable, so the
+  old `MAE_PRH_rad`/`RMSE_PRH_rad` measured nothing and have been removed. The
+  `Aw` error is the valid one.
 
 ## Binary Protocol
 
 The inference binary communicates over stdin/stdout in lock-step. For each input sample:
 
-- **Input**: 4 float32s — `ax, ay, az, p` (16 bytes)
+- **Input**: one float32 per channel in `inputs`, in that order — by default 4 (`ax, ay, az, p`, 16 bytes), 7 for the model pipelines
 - **Flag byte**: 1 byte — `0x01` if output follows, `0x00` if no output for this sample
 - **Output** (only when flag is `0x01`): 3 float32s — `pitch, roll, heading` in radians (12 bytes)
 

@@ -65,6 +65,7 @@ class TestSimulateWithRepeater:
         d = Data(str(TINY_MAT))
         batch = d.batches[0]
         sim = object.__new__(Simulator)
+        sim.inputs = ['ax', 'ay', 'az', 'p']
         sim.binary = repeater
         sim.cmdline = None
 
@@ -81,6 +82,7 @@ class TestSimulateWithRepeater:
         batch = d.batches[0]
         n = len(batch['p'])
         sim = object.__new__(Simulator)
+        sim.inputs = ['ax', 'ay', 'az', 'p']
         sim.binary = repeater
         sim.cmdline = None
 
@@ -99,6 +101,7 @@ class TestSimulateWithRepeater:
         d = Data(str(TINY_MAT))
         batch = d.batches[0]
         sim = object.__new__(Simulator)
+        sim.inputs = ['ax', 'ay', 'az', 'p']
         sim.binary = repeater
         sim.cmdline = None
 
@@ -123,6 +126,7 @@ class TestErrorWithRepeater:
         d = Data(str(TINY_MAT))
         batch = d.batches[0]
         sim = object.__new__(Simulator)
+        sim.inputs = ['ax', 'ay', 'az', 'p']
         sim.binary = repeater
         sim.cmdline = None
 
@@ -130,9 +134,9 @@ class TestErrorWithRepeater:
             result = sim.run(batch)
 
         errs = calculate_errors(batch, result)
-        assert np.all(errs['mae_prh'] > 0)
         assert np.all(errs['mae_aw'] > 0)
-        assert np.all(errs['rmse_prh'] >= errs['mae_prh'] - 1e-12)
+        assert np.all(errs['mae_aw'] > 0)
+        assert np.all(errs['rmse_aw'] >= errs['mae_aw'] - 1e-12)
         assert np.all(errs['rmse_aw'] >= errs['mae_aw'] - 1e-12)
 
     def test_errors_are_per_axis(self, repeater):
@@ -141,6 +145,7 @@ class TestErrorWithRepeater:
         d = Data(str(TINY_MAT))
         batch = d.batches[0]
         sim = object.__new__(Simulator)
+        sim.inputs = ['ax', 'ay', 'az', 'p']
         sim.binary = repeater
         sim.cmdline = None
 
@@ -148,9 +153,9 @@ class TestErrorWithRepeater:
             result = sim.run(batch)
 
         errs = calculate_errors(batch, result)
-        assert errs['mae_prh'].shape == (3,)
         assert errs['mae_aw'].shape == (3,)
-        assert errs['rmse_prh'].shape == (3,)
+        assert errs['mae_aw'].shape == (3,)
+        assert errs['rmse_aw'].shape == (3,)
         assert errs['rmse_aw'].shape == (3,)
 
 
@@ -165,6 +170,7 @@ class TestReportGeneration:
         d = Data(str(TINY_MAT))
         batch = d.batches[0]
         sim = object.__new__(Simulator)
+        sim.inputs = ['ax', 'ay', 'az', 'p']
         sim.binary = repeater
         sim.cmdline = None
 
@@ -188,7 +194,7 @@ class TestReportGeneration:
 
     def test_report_error_values_are_3_element_lists(self, repeater, config, tmp_path):
         report, _ = self._run_and_save(repeater, config, tmp_path)
-        for key in ['MAE_PRH_rad', 'RMSE_PRH_rad', 'MAE_Aw_g', 'RMSE_Aw_g']:
+        for key in ['MAE_Aw_g', 'RMSE_Aw_g']:
             assert isinstance(report['error'][key], list)
             assert len(report['error'][key]) == 3
 
@@ -196,7 +202,9 @@ class TestReportGeneration:
         report, _ = self._run_and_save(repeater, config, tmp_path)
         derived = report['derived']
         assert derived['minimum_operating_frequency_MHz'] > 0
-        assert derived['energy_per_inference_mJ'] > 0
+        assert derived['energy_per_sample_mJ'] > 0
+        assert derived['active_power_mW'] > 0
+        assert derived['sleep_power_mW'] > 0
         assert derived['duty_cycle'] > 0
         assert derived['power_consumption_mW'] > 0
 
@@ -224,6 +232,7 @@ class TestSimulateWithSkipper:
         batch = d.batches[0]
         n = len(batch['p'])
         sim = object.__new__(Simulator)
+        sim.inputs = ['ax', 'ay', 'az', 'p']
         sim.binary = skipper
         sim.cmdline = None
 
@@ -240,6 +249,7 @@ class TestSimulateWithSkipper:
         d = Data(str(TINY_MAT))
         batch = d.batches[0]
         sim = object.__new__(Simulator)
+        sim.inputs = ['ax', 'ay', 'az', 'p']
         sim.binary = skipper
         sim.cmdline = None
 
@@ -247,5 +257,5 @@ class TestSimulateWithSkipper:
             result = sim.run(batch)
 
         errs = calculate_errors(batch, result)
-        assert errs['mae_prh'].shape == (3,)
-        assert np.all(errs['rmse_prh'] >= errs['mae_prh'] - 1e-12)
+        assert errs['mae_aw'].shape == (3,)
+        assert np.all(errs['rmse_aw'] >= errs['mae_aw'] - 1e-12)

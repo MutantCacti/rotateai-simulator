@@ -13,6 +13,7 @@ import numpy as np
 from pathlib import Path
 
 from simulator.bench import Benchmarker
+from simulator.data import CHANNEL_SOURCE
 
 
 class SimResult:
@@ -53,8 +54,14 @@ class SimResult:
 class Simulator:
     '''The executor of single simulations.'''
 
-    def __init__(self, binary_path_str: str, cmdline: str = None) -> None:
-        '''Load and validate the binary file.'''
+    def __init__(self, binary_path_str: str, cmdline: str = None,
+                 inputs: list[str] | None = None) -> None:
+        '''Load and validate the binary file.
+
+        `inputs` is the binary's input contract, from the config. It used to be
+        hard-coded to ax/ay/az/p, which meant the 7-channel model pipelines
+        (TASK_NOT_spermwhale, built as `surface`) could not run here at all.
+        '''
         binary_path = Path(binary_path_str)
         if not binary_path.is_absolute():
             binary_path = Path.cwd() / binary_path_str
@@ -67,6 +74,7 @@ class Simulator:
             sys.exit(1)
 
         self.cmdline = cmdline
+        self.inputs = list(inputs) if inputs else ['ax', 'ay', 'az', 'p']
 
 
     @staticmethod
@@ -82,11 +90,19 @@ class Simulator:
     def run(self, data: dict[str, np.ndarray], progress=None) -> SimResult:
         '''Run the binary on the given data and return the simulation result.
         progress: optional callable(iterable, total=int) -> iterable (for tqdm).'''
-        p = data['p'] # Pressure
-        # Magnetometer is ignored
-        A = data['A'] # Accelerometer
+        A = data['A']
         steps = len(A) # Data lengths all the same (from data.py)
         result = SimResult(steps)
+
+        # Assemble the input matrix once, in the order the binary expects, so
+        # the per-sample path is a slice and a pack rather than an index chase.
+        columns = []
+        for name in self.inputs:
+            var, col = CHANNEL_SOURCE[name]
+            series = data[var]
+            columns.append(series if col is None else series[:, col])
+        inputs = np.column_stack(columns).astype(np.float32)
+        fmt = f'{len(self.inputs)}f'
 
         # Open the binary process
         cmd = [str(self.binary)]
@@ -111,12 +127,8 @@ class Simulator:
             loop = progress(loop, total=steps)
         for i in loop:
 
-            # Input contract ax ay az p
-            sample = struct.pack(
-                '4f',
-                A[i][0], A[i][1], A[i][2],
-                p[i]
-            )
+            # Input contract: whatever config.inputs lists, in that order.
+            sample = struct.pack(fmt, *inputs[i])
 
             try:
                 process.stdin.write(sample)

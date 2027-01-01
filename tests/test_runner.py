@@ -27,11 +27,12 @@ def _make_data(n: int = 10) -> dict[str, np.ndarray]:
     }
 
 
-def _make_simulator(binary_path: Path) -> Simulator:
+def _make_simulator(binary_path: Path, inputs=None) -> Simulator:
     '''Create a Simulator without running __init__.'''
     obj = object.__new__(Simulator)
     obj.binary = binary_path
     obj.cmdline = None
+    obj.inputs = list(inputs) if inputs else ['ax', 'ay', 'az', 'p']
     return obj
 
 

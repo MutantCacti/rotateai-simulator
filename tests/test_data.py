@@ -88,7 +88,10 @@ class TestValidate:
 
     def _validator(self):
         '''Return a Data instance without running __init__.'''
-        return object.__new__(Data)
+        d = object.__new__(Data)
+        d.inputs = ['ax', 'ay', 'az', 'p']
+        d.sample_rate = None
+        return d
 
     def test_valid_data_no_errors(self):
         errors = self._validator().validate(self._make_data())

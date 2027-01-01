@@ -62,8 +62,8 @@ class TestSimulate:
         simulate(args)
 
         MockConfig.assert_called_once_with('config.toml')
-        MockData.assert_called_once_with('data/')
-        MockSimulator.assert_called_once_with('path/to/inference', cmdline=MockConfig.return_value.cmdline)
+        MockData.assert_called_once_with('data/', inputs=MockConfig.return_value.inputs, sample_rate=MockConfig.return_value.sample_rate)
+        MockSimulator.assert_called_once_with('path/to/inference', cmdline=MockConfig.return_value.cmdline, inputs=MockConfig.return_value.inputs)
 
     @patch('simulator.__main__.save_report')
     @patch('simulator.__main__.Simulator')
