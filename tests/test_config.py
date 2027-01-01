@@ -22,6 +22,8 @@ voltage = 1.8
 DMIPS_per_MHz = 1.5
 uA_per_MHz = 51.6
 max_frequency = 160
+sleep_current_uA = 10
+inputs = ["ax", "ay", "az", "p"]
 '''
 
 NESTED_TOML = '''\
@@ -33,6 +35,10 @@ voltage = 3.3
 DMIPS_per_MHz = 2.0
 uA_per_MHz = 51.6
 max_frequency = 160
+sleep_current_uA = 5
+
+[pipeline]
+inputs = ["ax", "ay", "az", "mx", "my", "mz", "p"]
 '''
 
 @pytest.fixture
@@ -70,6 +76,7 @@ voltage = 0
 DMIPS_per_MHz = 1.5
 uA_per_MHz = 51.6
 max_frequency = 160
+sleep_current_uA = 10
 ''')
     return str(path)
 
@@ -114,7 +121,8 @@ class TestValidate:
 
     def _make_config(self, **overrides):
         '''Build a valid flat config dict, then apply overrides.'''
-        base = {'sample_rate': 5, 'voltage': 1.8, 'DMIPS_per_MHz': 1.5, 'uA_per_MHz': 51.6, 'max_frequency': 160}
+        base = {'sample_rate': 5, 'voltage': 1.8, 'DMIPS_per_MHz': 1.5, 'uA_per_MHz': 51.6, 'max_frequency': 160, 'sleep_current_uA': 10,
+                'inputs': ['ax', 'ay', 'az', 'p']}
         base.update(overrides)
         return base
 
@@ -130,7 +138,7 @@ class TestValidate:
 
     def test_missing_multiple_keys(self):
         errors = self._config().validate({})
-        for key in ['sample_rate', 'voltage', 'DMIPS_per_MHz', 'uA_per_MHz', 'max_frequency']:
+        for key in ['sample_rate', 'voltage', 'DMIPS_per_MHz', 'uA_per_MHz', 'max_frequency', 'sleep_current_uA']:
             assert any(f'Missing variable {key}' in e for e in errors)
 
     def test_negative_value_rejected(self):
@@ -150,6 +158,41 @@ class TestValidate:
         errors = self._config().validate(cfg)
         assert errors == []
 
+    def test_missing_inputs_rejected(self):
+        '''No default: a wrong width hangs or misreads, so absence is an error.'''
+        cfg = self._make_config()
+        del cfg['inputs']
+        errors = self._config().validate(cfg)
+        assert any('Missing variable inputs' in e for e in errors)
+
+    def test_missing_inputs_message_gives_both_widths(self):
+        cfg = self._make_config()
+        del cfg['inputs']
+        msg = '\n'.join(self._config().validate(cfg))
+        assert 'INPUT_CHANNELS' in msg
+        assert 'inputs = ["ax", "ay", "az", "p"]' in msg
+        assert 'inputs = ["ax", "ay", "az", "mx", "my", "mz", "p"]' in msg
+
+    def test_seven_inputs_accepted(self):
+        cfg = self._make_config(inputs=['ax', 'ay', 'az', 'mx', 'my', 'mz', 'p'])
+        assert self._config().validate(cfg) == []
+
+    def test_unknown_input_rejected(self):
+        errors = self._config().validate(self._make_config(inputs=['ax', 'ay', 'az', 'q']))
+        assert any("Unknown input channels ['q']" in e for e in errors)
+
+    def test_empty_inputs_rejected(self):
+        errors = self._config().validate(self._make_config(inputs=[]))
+        assert any('non-empty list' in e for e in errors)
+
+    def test_non_list_inputs_rejected(self):
+        errors = self._config().validate(self._make_config(inputs='ax ay az p'))
+        assert any('non-empty list' in e for e in errors)
+
+    def test_repeated_input_rejected(self):
+        errors = self._config().validate(self._make_config(inputs=['ax', 'ay', 'az', 'az']))
+        assert any("Repeated input channels ['az']" in e for e in errors)
+
 
 # MARK: extract_values
 
@@ -160,18 +203,18 @@ class TestExtractValues:
         return object.__new__(Config)
 
     def test_extracts_flat_config(self):
-        cfg = {'sample_rate': 5, 'voltage': 1.8, 'DMIPS_per_MHz': 1.5, 'uA_per_MHz': 51.6, 'max_frequency': 160}
-        assert self._config().extract_values(cfg) == (5, 1.8, 1.5, 51.6, 160)
+        cfg = {'sample_rate': 5, 'voltage': 1.8, 'DMIPS_per_MHz': 1.5, 'uA_per_MHz': 51.6, 'max_frequency': 160, 'sleep_current_uA': 10}
+        assert self._config().extract_values(cfg) == (5, 1.8, 1.5, 51.6, 160, 10)
 
     def test_extracts_nested_config(self):
         cfg = tomllib.loads(NESTED_TOML)
-        assert self._config().extract_values(cfg) == (10, 3.3, 2.0, 51.6, 160)
+        assert self._config().extract_values(cfg) == (10, 3.3, 2.0, 51.6, 160, 5)
 
     def test_returns_tuple(self):
-        cfg = {'sample_rate': 5, 'voltage': 1.8, 'DMIPS_per_MHz': 1.5, 'uA_per_MHz': 51.6, 'max_frequency': 160}
+        cfg = {'sample_rate': 5, 'voltage': 1.8, 'DMIPS_per_MHz': 1.5, 'uA_per_MHz': 51.6, 'max_frequency': 160, 'sleep_current_uA': 10}
         result = self._config().extract_values(cfg)
         assert isinstance(result, tuple)
-        assert len(result) == 5
+        assert len(result) == 6
 
 
 # MARK: init
@@ -186,6 +229,7 @@ class TestInit:
         assert c.DMIPS_per_MHz == 1.5
         assert c.uA_per_MHz == 51.6
         assert c.max_frequency == 160
+        assert c.sleep_current_uA == 10
 
     def test_loads_nested_config(self, nested_config):
         c = Config(nested_config)
@@ -194,6 +238,7 @@ class TestInit:
         assert c.DMIPS_per_MHz == 2.0
         assert c.uA_per_MHz == 51.6
         assert c.max_frequency == 160
+        assert c.sleep_current_uA == 5
 
     def test_nonexistent_file_exits(self, tmp_path):
         with pytest.raises(SystemExit):
@@ -206,6 +251,19 @@ class TestInit:
     def test_bad_values_exit(self, bad_values_config):
         with pytest.raises(SystemExit):
             Config(bad_values_config)
+
+    def test_missing_inputs_exits_with_message(self, tmp_path, capsys):
+        path = tmp_path / 'no_inputs.toml'
+        path.write_text(VALID_TOML.replace('inputs = ["ax", "ay", "az", "p"]\n', ''))
+        with pytest.raises(SystemExit):
+            Config(str(path))
+        assert 'Missing variable inputs' in capsys.readouterr().err
+
+    def test_inputs_parsed(self, valid_config):
+        assert Config(valid_config).inputs == ['ax', 'ay', 'az', 'p']
+
+    def test_nested_inputs_parsed(self, nested_config):
+        assert len(Config(nested_config).inputs) == 7
 
     def test_cmdline_defaults_to_none(self, valid_config):
         c = Config(valid_config)
@@ -220,6 +278,8 @@ voltage = 1.8
 DMIPS_per_MHz = 1.5
 uA_per_MHz = 51.6
 max_frequency = 160
+sleep_current_uA = 10
+inputs = ["ax", "ay", "az", "p"]
 cmdline = "--offset 50"
 ''')
         c = Config(str(path))
@@ -230,6 +290,9 @@ cmdline = "--offset 50"
 
 class TestToDict:
     '''Tests for the to_dict method.'''
+
+    def test_to_dict_includes_inputs(self, valid_config):
+        assert Config(valid_config).to_dict()['inputs'] == ['ax', 'ay', 'az', 'p']
 
     def test_to_dict_excludes_cmdline_when_none(self, valid_config):
         c = Config(valid_config)
@@ -245,6 +308,8 @@ voltage = 1.8
 DMIPS_per_MHz = 1.5
 uA_per_MHz = 51.6
 max_frequency = 160
+sleep_current_uA = 10
+inputs = ["ax", "ay", "az", "p"]
 cmdline = "--offset 50"
 ''')
         c = Config(str(path))

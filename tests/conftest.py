@@ -17,58 +17,65 @@ FIXTURES = Path(__file__).parent / 'fixtures'
 REPEATER_SRC = FIXTURES / 'repeater.c'
 SKIPPER_SRC = FIXTURES / 'skipper.c'
 FAILER_SRC = FIXTURES / 'failer.c'
+REPEATER7_SRC = FIXTURES / 'repeater7.c'
+CHATTER_SRC = FIXTURES / 'chatter.c'
+MUTE_SRC = FIXTURES / 'mute.c'
 TINY_MAT = FIXTURES / 'mn11_157aprh_tiny.mat'
+
+INPUTS_4 = ['ax', 'ay', 'az', 'p']
+INPUTS_7 = ['ax', 'ay', 'az', 'mx', 'my', 'mz', 'p']
+
+
+def _compile(src: Path, name: str, tmp_path_factory) -> Path:
+    '''Compile a fixture binary, skipping the test if that is not possible.'''
+    if not src.is_file():
+        pytest.skip(f'tests/fixtures/{src.name} not found')
+
+    out = tmp_path_factory.mktemp('bin') / name
+    result = subprocess.run(
+        ['gcc', str(src), '-o', str(out)],
+        capture_output=True, text=True
+    )
+    if result.returncode != 0:
+        pytest.skip(f'Failed to compile {name}: {result.stderr}')
+
+    return out
 
 
 @pytest.fixture(scope='session')
 def repeater(tmp_path_factory) -> Path:
     '''Compile the repeater binary from tests/fixtures/repeater.c.'''
-    if not REPEATER_SRC.is_file():
-        pytest.skip('tests/fixtures/repeater.c not found')
-
-    out = tmp_path_factory.mktemp('bin') / 'repeater'
-    result = subprocess.run(
-        ['gcc', str(REPEATER_SRC), '-o', str(out)],
-        capture_output=True, text=True
-    )
-    if result.returncode != 0:
-        pytest.skip(f'Failed to compile repeater: {result.stderr}')
-
-    return out
+    return _compile(REPEATER_SRC, 'repeater', tmp_path_factory)
 
 
 @pytest.fixture(scope='session')
 def skipper(tmp_path_factory) -> Path:
     '''Compile the skipper binary from tests/fixtures/skipper.c.'''
-    if not SKIPPER_SRC.is_file():
-        pytest.skip('tests/fixtures/skipper.c not found')
-
-    out = tmp_path_factory.mktemp('bin') / 'skipper'
-    result = subprocess.run(
-        ['gcc', str(SKIPPER_SRC), '-o', str(out)],
-        capture_output=True, text=True
-    )
-    if result.returncode != 0:
-        pytest.skip(f'Failed to compile skipper: {result.stderr}')
-
-    return out
+    return _compile(SKIPPER_SRC, 'skipper', tmp_path_factory)
 
 
 @pytest.fixture(scope='session')
 def failer(tmp_path_factory) -> Path:
     '''Compile the failer binary from tests/fixtures/failer.c.'''
-    if not FAILER_SRC.is_file():
-        pytest.skip('tests/fixtures/failer.c not found')
+    return _compile(FAILER_SRC, 'failer', tmp_path_factory)
 
-    out = tmp_path_factory.mktemp('bin') / 'failer'
-    result = subprocess.run(
-        ['gcc', str(FAILER_SRC), '-o', str(out)],
-        capture_output=True, text=True
-    )
-    if result.returncode != 0:
-        pytest.skip(f'Failed to compile failer: {result.stderr}')
 
-    return out
+@pytest.fixture(scope='session')
+def repeater7(tmp_path_factory) -> Path:
+    '''Compile the 7-channel repeater from tests/fixtures/repeater7.c.'''
+    return _compile(REPEATER7_SRC, 'repeater7', tmp_path_factory)
+
+
+@pytest.fixture(scope='session')
+def chatter(tmp_path_factory) -> Path:
+    '''Compile the stderr-flooding repeater from tests/fixtures/chatter.c.'''
+    return _compile(CHATTER_SRC, 'chatter', tmp_path_factory)
+
+
+@pytest.fixture(scope='session')
+def mute(tmp_path_factory) -> Path:
+    '''Compile the never-emitting binary from tests/fixtures/mute.c.'''
+    return _compile(MUTE_SRC, 'mute', tmp_path_factory)
 
 
 @pytest.fixture(scope='session')
@@ -82,6 +89,8 @@ voltage = 1.8
 DMIPS_per_MHz = 1.5
 uA_per_MHz = 51.6
 max_frequency = 160
+sleep_current_uA = 10
+inputs = ["ax", "ay", "az", "p"]
 ''')
     return Config(str(path))
 
@@ -90,7 +99,6 @@ def mock_benchmarker():
     '''Return a mock Benchmarker with realistic attributes.'''
     mock = MagicMock()
     mock.file_size = 1024
-    mock.peak_memory = 4096
     mock.total_instructions = 1_000_000
     mock.total_flops = 50_000
     mock.collect = MagicMock()

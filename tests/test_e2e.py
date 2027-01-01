@@ -12,7 +12,7 @@ from argparse import Namespace
 from unittest.mock import patch
 
 from simulator.__main__ import simulate
-from conftest import FIXTURES, TINY_MAT, mock_benchmarker
+from conftest import FIXTURES, TINY_MAT, INPUTS_7, mock_benchmarker
 
 
 TESTCONFIG = FIXTURES / 'testconfig.toml'
@@ -93,16 +93,16 @@ class TestE2EBenchmark:
     '''Verify benchmark section is populated.'''
 
     def test_has_file_size(self, report):
-        assert report['benchmark']['file_size_KB'] > 0
+        assert report['benchmark']['file_size_KiB'] > 0
 
-    def test_has_peak_memory(self, report):
-        assert report['benchmark']['peak_memory_KB'] is not None
+    def test_has_memory_usage(self, report):
+        assert 'memory_usage_KiB' in report['benchmark']
 
     def test_has_instructions(self, report):
-        assert report['benchmark']['instructions_per_inference'] > 0
+        assert report['benchmark']['instructions_per_sample'] > 0
 
     def test_has_flops(self, report):
-        assert isinstance(report['benchmark']['FLOPS_per_inference'], int)
+        assert isinstance(report['benchmark']['FLOPS_per_sample'], int)
 
     def test_has_output_count(self, report):
         assert report['benchmark']['output_count'] > 0
@@ -119,8 +119,8 @@ class TestE2EDerived:
     def test_minimum_frequency_positive(self, report):
         assert report['derived']['minimum_operating_frequency_MHz'] > 0
 
-    def test_energy_per_inference_positive(self, report):
-        assert report['derived']['energy_per_inference_mJ'] > 0
+    def test_energy_per_sample_positive(self, report):
+        assert report['derived']['energy_per_sample_mJ'] > 0
 
     def test_duty_cycle_in_range(self, report):
         dc = report['derived']['duty_cycle']
@@ -136,21 +136,21 @@ class TestE2EError:
     '''Verify error metrics structure and values.'''
 
     def test_error_keys_present(self, report):
-        for key in ['MAE_Mw_uT', 'RMSE_Mw_uT', 'MAE_Aw_g', 'RMSE_Aw_g']:
+        for key in ['MAE_Aw_g', 'RMSE_Aw_g']:
             assert key in report['error']
 
     def test_error_values_are_3_element_lists(self, report):
-        for key in ['MAE_Mw_uT', 'RMSE_Mw_uT', 'MAE_Aw_g', 'RMSE_Aw_g']:
+        for key in ['MAE_Aw_g', 'RMSE_Aw_g']:
             assert isinstance(report['error'][key], list)
             assert len(report['error'][key]) == 3
 
     def test_errors_are_nonzero(self, report):
-        '''Repeater echoes raw inputs, not real predictions, so error > 0.'''
-        for key in ['MAE_Mw_uT', 'MAE_Aw_g']:
+        '''Repeater echoes raw inputs (treated as fake angles), so error > 0.'''
+        for key in ['MAE_Aw_g']:
             assert all(v > 0 for v in report['error'][key])
 
     def test_rmse_geq_mae(self, report):
-        for metric in ['Mw_uT', 'Aw_g']:
+        for metric in ['Aw_g']:
             mae = report['error'][f'MAE_{metric}']
             rmse = report['error'][f'RMSE_{metric}']
             for m, r in zip(mae, rmse):
@@ -183,3 +183,51 @@ class TestMultiBatch:
                 report = json.load(f)
             assert 'error' in report
             assert 'derived' in report
+
+
+# MARK: 7-channel pipeline
+
+class TestSevenChannelPipeline:
+    '''simulate() with a 7-channel config and the 7-channel repeater.'''
+
+    def test_report_records_seven_inputs(self, repeater7, tmp_path):
+        _skip_if_missing()
+        config = tmp_path / 'seven.toml'
+        config.write_text(TESTCONFIG.read_text().replace(
+            'inputs = ["ax", "ay", "az", "p"]',
+            'inputs = ["ax", "ay", "az", "mx", "my", "mz", "p"]'))
+        out = tmp_path / 'out'
+        out.mkdir()
+        args = Namespace(config=str(config), binary=str(repeater7),
+                         data=str(TINY_MAT), output=str(out))
+        with patch('simulator.runner.Benchmarker', return_value=mock_benchmarker()):
+            with patch('simulator.__main__.tqdm', lambda it, **kw: it):
+                simulate(args)
+
+        reports = list(out.glob('simreport_repeater7_*.json'))
+        assert len(reports) == 1
+        report = json.loads(reports[0].read_text())
+        assert report['config']['inputs'] == INPUTS_7
+        assert report['benchmark']['output_ratio'] == 1.0
+
+
+# MARK: binary that emits nothing
+
+class TestNoOutputPipeline:
+    '''Zero corrections is valid: the run completes, the report is written
+    with a null error, and stderr says why.'''
+
+    def test_null_error_and_warning(self, mute, tmp_path, capsys):
+        _skip_if_missing()
+        args = Namespace(config=str(TESTCONFIG), binary=str(mute),
+                         data=str(TINY_MAT), output=str(tmp_path))
+        with patch('simulator.runner.Benchmarker', return_value=mock_benchmarker()):
+            with patch('simulator.__main__.tqdm', lambda it, **kw: it):
+                simulate(args)
+
+        reports = list(tmp_path.glob('simreport_mute_*.json'))
+        assert len(reports) == 1
+        report = json.loads(reports[0].read_text())
+        assert report['error'] is None
+        assert report['benchmark']['output_count'] == 0
+        assert 'mute emitted no corrections' in capsys.readouterr().err

@@ -13,6 +13,22 @@ except ImportError:
 from pathlib import Path
 
 
+# The input contract is per-binary. A pipeline's INPUT_CHANNELS (model_params.h)
+# and the web UI's in_cols already vary; this is the key that lets a config say
+# so. Names map to columns of the .mat variables in data.py.
+VALID_INPUTS = ('ax', 'ay', 'az', 'mx', 'my', 'mz', 'p')
+
+# There is deliberately no default. Sending the wrong width does not error: a
+# binary expecting more floats blocks waiting for them, one expecting fewer
+# reads the next sample's floats as this one's. Either way nothing says why.
+MISSING_INPUTS = '''Missing variable inputs
+  inputs is the binary's input contract and must match the INPUT_CHANNELS it
+  was compiled with. It has no default, because a wrong width does not fail
+  cleanly: the simulator hangs or silently misreads every sample. Add one of
+    inputs = ["ax", "ay", "az", "p"]                    # 4 channels, A + p
+    inputs = ["ax", "ay", "az", "mx", "my", "mz", "p"]  # 7 channels, A + M + p'''
+
+
 class Config:
     '''A configuration object.'''
 
@@ -32,8 +48,9 @@ class Config:
 
         if not errors:
             values = self.extract_values(data)
-            (self.sample_rate, self.voltage, self.DMIPS_per_MHz, self.uA_per_MHz, self.max_frequency) = values
+            (self.sample_rate, self.voltage, self.DMIPS_per_MHz, self.uA_per_MHz, self.max_frequency, self.sleep_current_uA) = values
             self.cmdline = self.get_nested_value(data, 'cmdline')
+            self.inputs = self.get_nested_value(data, 'inputs')
 
         else:
             errors_str = '\n'.join(errors)
@@ -44,8 +61,8 @@ class Config:
     def validate(self, config: dict) -> list[str]:
         '''Validate that a given config contains the necessary keys with valid values.'''
         errors: list[str] = []
-        
-        for key in ['sample_rate', 'voltage', 'DMIPS_per_MHz', 'uA_per_MHz', 'max_frequency']:
+
+        for key in ['sample_rate', 'voltage', 'DMIPS_per_MHz', 'uA_per_MHz', 'max_frequency', 'sleep_current_uA']:
 
             value = self.get_nested_value(config, key)
 
@@ -60,16 +77,30 @@ class Config:
                 except TypeError:
                     errors.append(f'{key} must be a number')
 
+        inputs = self.get_nested_value(config, 'inputs')
+        if inputs is None:
+            errors.append(MISSING_INPUTS)
+        elif not isinstance(inputs, list) or not inputs:
+            errors.append('inputs must be a non-empty list of channel names')
+        else:
+            unknown = [c for c in inputs if c not in VALID_INPUTS]
+            if unknown:
+                errors.append(f'Unknown input channels {unknown}; '
+                              f'valid names are {list(VALID_INPUTS)}')
+            repeated = sorted({c for c in inputs if inputs.count(c) > 1})
+            if repeated:
+                errors.append(f'Repeated input channels {repeated}')
+
         return errors
 
-    
+
     def extract_values(self, config: dict) -> tuple[float | int]:
         '''Extract the expected keys recursively'''
         values: list[float | int] = []
-        
-        for key in ['sample_rate', 'voltage', 'DMIPS_per_MHz', 'uA_per_MHz', 'max_frequency']:
+
+        for key in ['sample_rate', 'voltage', 'DMIPS_per_MHz', 'uA_per_MHz', 'max_frequency', 'sleep_current_uA']:
             values.append(self.get_nested_value(config, key))
-        
+
         return tuple(values)
 
 
@@ -83,7 +114,7 @@ class Config:
                 if result is not None:
                     return result
 
-    
+
     def to_dict(self) -> dict[str, float | int]:
         '''Return the config values as a flat dict.'''
         d = {
@@ -92,7 +123,9 @@ class Config:
             'DMIPS_per_MHz': self.DMIPS_per_MHz,
             'uA_per_MHz': self.uA_per_MHz,
             'max_frequency': self.max_frequency,
+            'sleep_current_uA': self.sleep_current_uA,
         }
         if self.cmdline is not None:
             d['cmdline'] = self.cmdline
+        d['inputs'] = self.inputs
         return d

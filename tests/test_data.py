@@ -9,35 +9,36 @@ import pytest
 import numpy as np
 import scipy.io as sio
 from simulator.data import Data
+from conftest import INPUTS_4, INPUTS_7
 
 
 # MARK: fixtures
 
+def _valid_dict(n: int = 100) -> dict:
+    return {
+        'A': np.random.rand(n, 3),
+        'Aw': np.random.rand(n, 3),
+        'p': np.random.rand(n),
+        'pitch': np.random.rand(n),
+        'roll': np.random.rand(n),
+        'head': np.random.rand(n),
+    }
+
+
 @pytest.fixture
 def valid_mat(tmp_path) -> str:
     '''Generate a temporary valid .mat file and return its path'''
-    data = {
-        'A': np.random.rand(100, 3),
-        'M': np.random.rand(100, 3),
-        'Aw': np.random.rand(100, 3),
-        'Mw': np.random.rand(100, 3),
-        'p': np.random.rand(100),
-    }
     path = tmp_path / 'valid.mat'
-    sio.savemat(path, data)
+    sio.savemat(path, _valid_dict(100))
     return str(path)
 
 
 @pytest.fixture
 def bad_lengths_mat(tmp_path) -> str:
     '''Generate a temporary .mat file with inconsistent lengths and return its path.'''
-    data = {
-        'A': np.random.rand(100, 3),
-        'M': np.random.rand(90, 3),
-        'Aw': np.random.rand(100, 3),
-        'Mw': np.random.rand(110, 3),
-        'p': np.random.rand(100),
-    }
+    data = _valid_dict(100)
+    data['Aw'] = np.random.rand(110, 3)
+    data['head'] = np.random.rand(90)
     path = tmp_path / 'bad_lengths.mat'
     sio.savemat(path, data)
     return str(path)
@@ -46,13 +47,9 @@ def bad_lengths_mat(tmp_path) -> str:
 @pytest.fixture
 def bad_shapes_mat(tmp_path) -> str:
     '''Generate a temporary .mat file with wrong shapes and return its path.'''
-    data = {
-        'A': np.random.rand(100, 3),
-        'M': np.random.rand(100, 2, 3),
-        'Aw': np.random.rand(100, 3),
-        'Mw': np.random.rand(100, 2),
-        'p': np.random.rand(100),
-    }
+    data = _valid_dict(100)
+    data['A'] = np.random.rand(100, 2, 3)
+    data['Aw'] = np.random.rand(100, 2)
     path = tmp_path / 'bad_shapes.mat'
     sio.savemat(path, data)
     return str(path)
@@ -75,14 +72,7 @@ def valid_mat_dir(tmp_path) -> str:
     '''Generate a directory with multiple valid .mat files.'''
     for i in range(3):
         n = 50 + i * 10
-        data = {
-            'A': np.random.rand(n, 3),
-            'M': np.random.rand(n, 3),
-            'Aw': np.random.rand(n, 3),
-            'Mw': np.random.rand(n, 3),
-            'p': np.random.rand(n),
-        }
-        sio.savemat(tmp_path / f'file_{i}.mat', data)
+        sio.savemat(tmp_path / f'file_{i}.mat', _valid_dict(n))
     return str(tmp_path)
 
 
@@ -93,20 +83,16 @@ class TestValidate:
 
     def _make_data(self, **overrides):
         '''Build a valid data dict, then apply overrides.'''
-        base = {
-            'A': np.random.rand(100, 3),
-            'M': np.random.rand(100, 3),
-            'Aw': np.random.rand(100, 3),
-            'Mw': np.random.rand(100, 3),
-            'p': np.random.rand(100),
-        }
+        base = _valid_dict(100)
         base.update(overrides)
         return base
 
     def _validator(self):
         '''Return a Data instance without running __init__.'''
-        obj = object.__new__(Data)
-        return obj
+        d = object.__new__(Data)
+        d.inputs = list(INPUTS_4)
+        d.sample_rate = None
+        return d
 
     def test_valid_data_no_errors(self):
         errors = self._validator().validate(self._make_data())
@@ -114,24 +100,24 @@ class TestValidate:
 
     def test_missing_single_key(self):
         data = self._make_data()
-        del data['Mw']
+        del data['Aw']
         errors = self._validator().validate(data)
-        assert any('Missing variable Mw' in e for e in errors)
+        assert any('Missing variable Aw' in e for e in errors)
 
     def test_missing_multiple_keys(self):
         data = self._make_data()
         del data['A']
-        del data['M']
+        del data['pitch']
         del data['p']
         errors = self._validator().validate(data)
         assert any('Missing variable A' in e for e in errors)
-        assert any('Missing variable M' in e for e in errors)
+        assert any('Missing variable pitch' in e for e in errors)
         assert any('Missing variable p' in e for e in errors)
 
     def test_wrong_shape_matrix_not_nx3(self):
-        data = self._make_data(M=np.random.rand(100, 4))
+        data = self._make_data(A=np.random.rand(100, 4))
         errors = self._validator().validate(data)
-        assert any('Wrong shape' in e and 'M' in e for e in errors)
+        assert any('Wrong shape' in e and 'A' in e for e in errors)
 
     def test_wrong_shape_matrix_3d(self):
         data = self._make_data(Aw=np.random.rand(100, 2, 3))
@@ -143,13 +129,18 @@ class TestValidate:
         errors = self._validator().validate(data)
         assert any('Wrong shape' in e and 'p' in e for e in errors)
 
+    def test_wrong_shape_pitch_not_1d(self):
+        data = self._make_data(pitch=np.random.rand(100, 3))
+        errors = self._validator().validate(data)
+        assert any('Wrong shape' in e and 'pitch' in e for e in errors)
+
     def test_inconsistent_lengths(self):
-        data = self._make_data(M=np.random.rand(50, 3))
+        data = self._make_data(head=np.random.rand(50))
         errors = self._validator().validate(data)
         assert any('Inconsistent data lengths' in e for e in errors)
 
     def test_extra_keys_ignored(self):
-        data = self._make_data(fs=5, roll=np.random.rand(100))
+        data = self._make_data(fs=5, M=np.random.rand(100, 3), Mw=np.random.rand(100, 3))
         errors = self._validator().validate(data)
         assert errors == []
 
@@ -189,34 +180,34 @@ class TestInitSingleFile:
     '''Tests for constructing Data from a single .mat file.'''
 
     def test_loads_valid_file(self, valid_mat):
-        d = Data(valid_mat)
+        d = Data(valid_mat, inputs=INPUTS_4)
         assert len(d.batches) == 1
         assert 'A' in d.batches[0]
 
     def test_source_key_set(self, valid_mat):
-        d = Data(valid_mat)
+        d = Data(valid_mat, inputs=INPUTS_4)
         assert '_source' in d.batches[0]
         assert d.batches[0]['_source'] == 'valid.mat'
 
     def test_nonexistent_path_exits(self, tmp_path):
         with pytest.raises(SystemExit):
-            Data(str(tmp_path / 'does_not_exist.mat'))
+            Data(str(tmp_path / 'does_not_exist.mat'), inputs=INPUTS_4)
 
     def test_non_mat_extension_exits(self, tmp_path):
         csv = tmp_path / 'data.csv'
         csv.write_text('a,b,c')
         with pytest.raises(SystemExit):
-            Data(str(csv))
+            Data(str(csv), inputs=INPUTS_4)
 
     def test_corrupt_file_exits(self, tmp_path):
         bad = tmp_path / 'bad.mat'
         bad.write_text('not matlab')
         with pytest.raises(SystemExit):
-            Data(str(bad))
+            Data(str(bad), inputs=INPUTS_4)
 
     def test_validation_failure_single_file_exits(self, missing_keys_mat):
         with pytest.raises((SystemExit)):
-            Data(missing_keys_mat)
+            Data(missing_keys_mat, inputs=INPUTS_4)
 
 
 # MARK: init dir
@@ -225,11 +216,11 @@ class TestInitDirectory:
     '''Tests for constructing Data from a directory of .mat files.'''
 
     def test_loads_all_files(self, valid_mat_dir):
-        d = Data(valid_mat_dir)
+        d = Data(valid_mat_dir, inputs=INPUTS_4)
         assert len(d.batches) == 3
 
     def test_source_keys_set_from_filenames(self, valid_mat_dir):
-        d = Data(valid_mat_dir)
+        d = Data(valid_mat_dir, inputs=INPUTS_4)
         sources = sorted(b['_source'] for b in d.batches)
         assert sources == ['file_0.mat', 'file_1.mat', 'file_2.mat']
 
@@ -237,24 +228,156 @@ class TestInitDirectory:
         empty = tmp_path / 'empty'
         empty.mkdir()
         with pytest.raises(SystemExit):
-            Data(str(empty))
+            Data(str(empty), inputs=INPUTS_4)
 
     def test_directory_no_mat_files_exits(self, tmp_path):
         (tmp_path / 'readme.txt').write_text('hello')
         with pytest.raises(SystemExit):
-            Data(str(tmp_path))
+            Data(str(tmp_path), inputs=INPUTS_4)
+
+
+# MARK: input contract
+
+class TestInputContract:
+    '''Only the .mat variables the listed channels need are required.'''
+
+    def test_four_channels_accept_file_without_M(self, valid_mat):
+        assert len(Data(valid_mat, inputs=INPUTS_4)) == 1
+
+    def test_seven_channels_reject_file_without_M(self, valid_mat, capsys):
+        with pytest.raises(SystemExit):
+            Data(valid_mat, inputs=INPUTS_7)
+        assert 'Missing variable M' in capsys.readouterr().err
+
+    def test_seven_channels_accept_file_with_M(self, tmp_path):
+        data = _valid_dict(100)
+        data['M'] = np.random.rand(100, 3)
+        path = tmp_path / 'with_m.mat'
+        sio.savemat(path, data)
+        assert len(Data(str(path), inputs=INPUTS_7)) == 1
+
+
+# MARK: sample rate
+
+class TestSampleRate:
+    '''A file whose fs disagrees with the config is simulated at the wrong
+    rate, and every derived figure is out by the ratio. It must say so.'''
+
+    def _mat(self, tmp_path, fs=None) -> str:
+        data = _valid_dict(100)
+        if fs is not None:
+            data['fs'] = fs
+        path = tmp_path / 'rated.mat'
+        sio.savemat(path, data)
+        return str(path)
+
+    def test_mismatch_warns_with_ratio(self, tmp_path, capsys):
+        Data(self._mat(tmp_path, fs=10.0), inputs=INPUTS_4, sample_rate=5)
+        err = capsys.readouterr().err
+        assert 'rated.mat is 10 Hz but the config says 5 Hz' in err
+        assert 'out by 2x' in err
+
+    def test_match_is_quiet(self, tmp_path, capsys):
+        Data(self._mat(tmp_path, fs=5.0), inputs=INPUTS_4, sample_rate=5)
+        assert 'Warning' not in capsys.readouterr().err
+
+    def test_file_without_fs_is_quiet(self, tmp_path, capsys):
+        Data(self._mat(tmp_path), inputs=INPUTS_4, sample_rate=5)
+        assert 'Warning' not in capsys.readouterr().err
+
+    def test_no_configured_rate_is_quiet(self, tmp_path, capsys):
+        Data(self._mat(tmp_path, fs=10.0), inputs=INPUTS_4)
+        assert 'Warning' not in capsys.readouterr().err
+
+    def test_mismatch_still_loads(self, tmp_path):
+        '''A warning, not an error: the file is still simulated.'''
+        d = Data(self._mat(tmp_path, fs=10.0), inputs=INPUTS_4, sample_rate=5)
+        assert len(d) == 1
+
+    def test_checked_per_file_in_directory(self, tmp_path, capsys):
+        for name, fs in [('a.mat', 5.0), ('b.mat', 10.0)]:
+            data = _valid_dict(50)
+            data['fs'] = fs
+            sio.savemat(tmp_path / name, data)
+        Data(str(tmp_path), inputs=INPUTS_4, sample_rate=5)
+        err = capsys.readouterr().err
+        assert 'b.mat is 10 Hz' in err
+        assert 'a.mat' not in err
+
+
+# MARK: bad files in a directory
+
+class _Stdin:
+    '''Stand-in for sys.stdin with a chosen isatty().'''
+
+    def __init__(self, tty: bool) -> None:
+        self.tty = tty
+
+    def isatty(self) -> bool:
+        return self.tty
+
+
+def _no_input(*args):
+    raise AssertionError('input() called in a non-interactive run')
+
+
+@pytest.fixture
+def mixed_dir(tmp_path) -> str:
+    '''One valid .mat file and one with missing keys.'''
+    sio.savemat(tmp_path / 'a_good.mat', _valid_dict(50))
+    sio.savemat(tmp_path / 'b_bad.mat', {'A': np.random.rand(50, 3)})
+    return str(tmp_path)
+
+
+class TestNonInteractive:
+    '''Without a terminal, bad files are skipped instead of prompting, so a
+    directory run under CI or a pipe cannot hang on input().'''
+
+    def test_bad_file_skipped_without_prompt(self, mixed_dir, monkeypatch, capsys):
+        monkeypatch.setattr('sys.stdin', _Stdin(tty=False))
+        monkeypatch.setattr('builtins.input', _no_input)
+        d = Data(mixed_dir, inputs=INPUTS_4)
+        assert [b['_source'] for b in d] == ['a_good.mat']
+        assert 'skipping (non-interactive)' in capsys.readouterr().err
+
+    def test_unloadable_file_skipped_without_prompt(self, tmp_path, monkeypatch):
+        sio.savemat(tmp_path / 'a_good.mat', _valid_dict(50))
+        (tmp_path / 'b_corrupt.mat').write_bytes(b'not a mat file')
+        monkeypatch.setattr('sys.stdin', _Stdin(tty=False))
+        monkeypatch.setattr('builtins.input', _no_input)
+        d = Data(str(tmp_path), inputs=INPUTS_4)
+        assert [b['_source'] for b in d] == ['a_good.mat']
+
+    def test_all_bad_exits(self, tmp_path, monkeypatch, capsys):
+        sio.savemat(tmp_path / 'bad.mat', {'A': np.random.rand(50, 3)})
+        monkeypatch.setattr('sys.stdin', _Stdin(tty=False))
+        monkeypatch.setattr('builtins.input', _no_input)
+        with pytest.raises(SystemExit):
+            Data(str(tmp_path), inputs=INPUTS_4)
+        assert 'No usable .mat files' in capsys.readouterr().err
+
+    def test_interactive_continue(self, mixed_dir, monkeypatch):
+        monkeypatch.setattr('sys.stdin', _Stdin(tty=True))
+        monkeypatch.setattr('builtins.input', lambda *a: '')
+        assert len(Data(mixed_dir, inputs=INPUTS_4)) == 1
+
+    def test_interactive_abort(self, mixed_dir, monkeypatch):
+        monkeypatch.setattr('sys.stdin', _Stdin(tty=True))
+        monkeypatch.setattr('builtins.input', lambda *a: ' N o ')
+        with pytest.raises(SystemExit):
+            Data(mixed_dir, inputs=INPUTS_4)
 
 
 # MARK: iter
 
 class TestIter:
     def test_iterates_over_batches(self, valid_mat):
-        d = Data(valid_mat)
+        d = Data(valid_mat, inputs=INPUTS_4)
         batches = list(d)
         assert len(batches) == 1
         assert 'A' in batches[0]
 
     def test_multiple_batches(self, valid_mat_dir):
-        d = Data(valid_mat_dir)
+        d = Data(valid_mat_dir, inputs=INPUTS_4)
         batches = list(d)
         assert len(batches) == 3
